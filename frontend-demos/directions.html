@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThreadsMonitor · 三种监控界面</title><style>
+:root{--bg:#edf2ef;--card:#f8faf7;--sub:#596d64;--ink:#263d34;--edge:#d8e4dc;--accent:#336751;--tint:#e0eee4;--bar:#87b098;--track:#e5ede7;--nav:#e1ebe4;color:var(--ink);background:var(--bg);font:14px/1.5 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif}
+:root[data-design=map]{--bg:#f5f0e7;--card:#fcf9f2;--sub:#6d6055;--ink:#3a332c;--edge:#e9dfd1;--accent:#785337;--tint:#efe4d3;--bar:#b89772;--track:#efe8db;--nav:#eee5d8}
+:root[data-design=replay]{--bg:#161c23;--card:#202832;--sub:#abb9c9;--ink:#f0f4fa;--edge:#354254;--accent:#9fc6ff;--tint:#293d59;--bar:#708db4;--track:#303d4d;--nav:#262f3b}
+*{box-sizing:border-box}
+body{margin:0;min-width:300px}
+button,a{color:inherit;font:inherit}
+button{cursor:pointer}
+a{text-underline-offset:3px}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+::selection{background:var(--accent);color:var(--card)}
+button{background:var(--card);border:1px solid var(--edge);border-radius:8px}
+button:hover{background:var(--tint)}
+button[aria-pressed=true]{background:var(--tint)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(27px,4vw,47px);line-height:1.12;letter-spacing:-.035em;font-weight:630}
+h2{font-size:14px;font-weight:630}
+.num,output,time{font-variant-numeric:tabular-nums}
+.mono{font-family:"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+.muted{color:var(--sub)}
+.small{font-size:11px}
+.shell{max-width:1330px;margin:0 auto;padding:15px clamp(14px,4vw,49px) 24px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:9px 14px;flex-wrap:wrap;border-bottom:1px solid var(--edge);padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:14px;font-weight:670}
+.brand canvas{width:26px;height:26px;background:var(--accent);color:var(--card);border-radius:8px;padding:4px}
+.design-select{display:flex;gap:3px;padding:3px;background:var(--nav);border-radius:10px}
+.design-select a{padding:5px 10px;border-radius:7px;white-space:nowrap;text-decoration:none;color:var(--sub);font-size:12px}
+.design-select a[aria-current]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0a1e2714}
+.links{display:flex;gap:8px;align-items:center;color:var(--sub);font-size:11px}
+.heading{display:flex;justify-content:space-between;align-items:end;gap:9px 15px;flex-wrap:wrap;margin:20px 0 15px}
+.heading p{color:var(--sub);margin-top:5px}
+.mode-stamp{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12px}
+.mode-stamp::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.surface{border-radius:14px;background:var(--card);border:1px solid var(--edge);padding:14px;min-width:0}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.toolbar button,.action{font-size:11px;padding:5px 8px}
+.icon{display:grid;place-items:center;width:31px;height:31px;flex:none;border-radius:8px;color:#fff;background:var(--icon)}
+.icon canvas{width:20px;height:20px}
+.device-strip{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
+.device-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 9px;text-align:left;padding:9px 12px;border-radius:11px;min-width:0}
+.device-card b{font-size:24px;font-weight:620;letter-spacing:-.025em;color:var(--accent)}
+.device-card small{font-size:11px;color:var(--sub)}
+.device-card[aria-pressed=true]{border-color:var(--bar)}
+.meter{height:5px;border-radius:8px;overflow:hidden;background:var(--track);grid-column:1/-1}
+.meter b{display:block;height:100%;width:var(--value);background:var(--bar);border-radius:inherit}
+.device-card[aria-pressed=true] .meter b{background:var(--accent)}
+.workspace-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr);gap:11px}
+.app-table{margin-top:9px}
+.app-table .table-label,.app-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(50px,.7fr) minmax(57px,.62fr);align-items:center;gap:7px}
+.app-table .table-label{font-size:11px;color:var(--sub);padding:4px 8px}
+.app-row{width:100%;border:1px solid transparent;background:transparent;border-radius:9px;padding:7px 8px;text-align:left}
+.app-row + .app-row{margin-top:1px}
+.app-row[aria-pressed=true]{border-color:var(--edge)}
+.app-row .app-name{display:flex;align-items:center;gap:7px;min-width:0}
+.app-row strong,.app-row small{display:block;overflow-wrap:anywhere}
+.app-row strong{font-weight:620;font-size:13px}
+.app-row small{font-size:11px;color:var(--sub)}
+.app-row .load{justify-self:end;font-size:13px}
+.inspected{display:flex;align-items:center;gap:8px;margin-top:10px}
+.inspected h2{font-size:17px}
+.inspected .percent{font-size:25px;font-weight:620;letter-spacing:-.03em;color:var(--accent);margin-left:auto;white-space:nowrap}
+.inspected .icon{width:36px;height:36px}
+.small-chart{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:2px;height:41px;align-items:end;margin:8px 0 5px}
+.small-chart button,.history-col button{width:100%;background:transparent;border:0;padding:0;height:100%;display:flex;align-items:end;border-radius:4px;min-width:0}
+.small-chart button:hover,.history-col button:hover{background:var(--nav)}
+.small-chart button span,.history-col button span{height:var(--value);min-height:3px;width:100%;border-radius:4px;background:var(--bar);pointer-events:none}
+.small-chart button[aria-pressed=true] span,.history-col button[aria-pressed=true] span{background:var(--accent)}
+.chart-caption{display:flex;justify-content:space-between;gap:5px;color:var(--sub);font-size:11px}
+.breadcrumb{display:flex;gap:5px;flex-wrap:wrap;margin:9px 0 0;padding:0;list-style:none}
+.breadcrumb li{background:var(--tint);color:var(--accent);border-radius:7px;padding:3px 6px;font-size:11px}
+.breadcrumb li+li::before{content:"";display:inline-block;width:6px;height:1px;background:var(--accent);vertical-align:middle;margin-right:5px}
+.groups{display:grid;gap:5px;margin-top:8px}
+.group-row{display:grid;grid-template-columns:minmax(87px,.8fr) minmax(28px,1fr) 54px;align-items:center;gap:6px;text-align:left;background:transparent;border-color:transparent;padding:5px 6px;font-size:11px}
+.group-row .meter{grid-column:auto;height:4px}
+.group-row span:last-child{text-align:right}
+.timebox{margin-top:11px}
+.timeline-label{font-size:11px;color:var(--sub)}
+.history-col{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));gap:1px;height:44px;margin:6px 0 4px}
+.seconds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px}
+.seconds button{font-size:11px;padding:4px;min-width:0}
+.seconds strong{display:block;font-weight:650}
+.seconds time{color:var(--sub)}
+.map-zone{position:relative;padding:15px 12px 12px;isolation:isolate}
+.map-columns{display:grid;grid-template-columns:minmax(110px,.68fr) minmax(145px,1.05fr) minmax(140px,1.02fr);gap:clamp(12px,6vw,82px);position:relative;z-index:1}
+.map-col{display:grid;grid-template-rows:auto 1fr;min-width:0}
+.map-col h2{font-size:12px;color:var(--sub);margin:0 0 10px}
+.map-list{display:grid;gap:6px;align-content:center}
+.map-list .map-node{display:flex;justify-content:space-between;gap:5px;align-items:center;text-align:left;min-width:0;width:100%;padding:7px 8px;border-radius:8px;background:var(--card);font-size:12px}
+.map-list .map-node:hover,.map-list .map-node[aria-pressed=true]{background:var(--tint)}
+.map-list .map-node[aria-pressed=true]{border-color:#ad8b65}
+.map-list .map-node small{font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+.map-list .map-node span{overflow-wrap:anywhere}
+.map-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.map-summary{margin-top:12px;border-top:1px solid var(--edge);padding-top:8px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.map-summary .breadcrumb{margin:0}
+.map-summary strong{font-size:16px;color:var(--accent)}
+.map-device,.map-apps{align-content:normal}
+.map-device {grid-template-rows:1fr 1fr}
+.map-apps{grid-template-rows:repeat(4,1fr)}
+.map-device .map-node{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;justify-content:start;gap:3px 8px;padding:10px 12px}
+.map-device .map-node .icon{grid-row:1/3;width:37px;height:37px;align-self:center;background:var(--track);color:var(--accent);border:1px solid var(--edge)}
+.map-device .map-node small{font:620 23px/1.12 "Segoe UI Variable","Segoe UI",sans-serif;color:var(--accent);letter-spacing:-.03em}
+.map-device .map-node span:nth-child(2){font-weight:650}
+.dark-history{background:#1b242f;padding:14px}
+.replay-plot{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:end;gap:6px;margin-top:5px}
+.replay-source{border:0;text-align:left;background:transparent;color:var(--sub);font-size:12px;padding:6px;margin-bottom:2px}
+.replay-source[aria-pressed=true]{color:var(--accent)}
+.replay-source b{display:block}
+.dark-history .history-col{height:62px;gap:2px;align-self:end}
+.dark-history .history-col button span{background:#647d9b}
+.dark-history .history-col button[aria-pressed=true] span{background:#a6c7ee}
+.dark-history .history-col[data-rail=gpu] button span{background:#5d9589}
+.dark-history .history-col[data-rail=gpu] button[aria-pressed=true] span{background:#a3dcca}
+.dark-history .chart-caption{margin-left:62px}
+.dark-history .seconds{margin:7px 0 0 62px}
+.replay-lower{display:grid;grid-template-columns:1fr .85fr;gap:11px;margin-top:11px}
+.replay-lower .inspected .icon{width:32px;height:32px}
+.footer{margin-top:12px;color:var(--sub);font-size:11px}
+@media(max-width:750px){.workspace-grid,.replay-lower{grid-template-columns:minmax(0,1fr)}.heading{margin:14px 0 11px}.map-columns{gap:18px;grid-template-columns:minmax(0,.72fr) minmax(0,1.15fr) minmax(0,1.13fr)}.map-list .map-node{font-size:11px;padding:5px;align-items:start}.map-list .map-node small{font-size:10px}.map-node span{display:block}}
+@media(max-width:440px){.links a{display:none}.design-select a{padding-inline:6px}.heading p{font-size:12px}.surface{padding:10px}.map-zone{padding-inline:6px}.map-columns{gap:12px}.map-list .map-node{display:grid;justify-content:stretch;gap:1px}.replay-plot{grid-template-columns:42px minmax(0,1fr)}.dark-history .chart-caption,.dark-history .seconds{margin-left:0}.dark-history .history-col{gap:1px}.device-card small{display:none}}
+@media(max-width:620px){.map-device .map-node{grid-template-columns:minmax(0,1fr);justify-items:center;padding:7px 3px}.map-device .map-node .icon{grid-row:auto;width:29px;height:29px}.map-device .map-node small{font-size:15px}}
+
+</style></head>
+<body><div class="shell">
+<header class="top"><div class="brand"><canvas data-icon="mark" width="40" height="40" aria-hidden="true"></canvas>ThreadsMonitor</div>
+<nav class="design-select" aria-label="切换设计方案"><a href="#process">进程诊断</a><a href="#map">资源路径</a><a href="#replay">峰值回放</a></nav>
+<div class="links"><a href="index.html#tray">托盘快查</a><a href="hardware-cutaway.html">上一版</a><span>模拟数据</span></div></header>
+<div class="heading"><div><h1 id="heading"></h1><p id="description"></p></div><div class="mode-stamp mono" id="stamp"></div></div>
+<main id="main"></main><footer class="footer">硬件读数、系统分组和进程占用均来自同一套演示数据。</footer>
+</div><script>'use strict';
+const $ = id => document.getElementById(id);
+const words = {
+  cpu:{name:'CPU',description:'处理器',system:'CPU 占用分组',gates:['前台应用','系统服务','其余 CPU'],helps:['编译和桌面应用的占用合计','内核与系统服务的示意占用','未归入前两组的占用']},
+  gpu:{name:'GPU',description:'图形处理器',system:'GPU 引擎分组',gates:['3D 渲染','视频解码','桌面合成及其余'],helps:['3D 查看器的渲染占用','媒体播放器的解码占用','合成器及其他引擎的示意占用']}
+};
+const apps = [
+  {id:'compiler',label:'编译器',process:'compile.exe',pid:18420,device:'cpu',gate:0,hi:'#526877',lo:'#2c3f48',part:.57},
+  {id:'shell',label:'资源管理器',process:'explorer.exe',pid:4240,device:'cpu',gate:0,hi:'#bf9a60',lo:'#9d6e36',part:.13},
+  {id:'viewer',label:'3D 查看器',process:'viewer.exe',pid:19244,device:'gpu',gate:0,hi:'#6d9a91',lo:'#3d6b68',part:.65},
+  {id:'player',label:'媒体播放器',process:'player.exe',pid:1868,device:'gpu',gate:1,hi:'#8285a0',lo:'#525776',part:.15}
+];
+const samples = Array.from({length:300},(_,index) => {
+  const baseline = 5 + (Math.sin(index * 1.9) ** 2) * 7;
+  function reading(peaks) {
+    const strongest = Math.max(...peaks.map(([at,bump,width]) => bump * Math.exp(-(((index - at) / width) ** 2))));
+    return Math.round((baseline + strongest) * 10) / 10;
+  }
+  return {
+    index, stamp:new Date(2026,11,5,14,27,20+index),
+    cpu:reading([[37,28,3],[91,49,5],[149,33,3],[213,80,5],[271,55,4]]),
+    gpu:reading([[63,38,6],[121,32,4],[195,70,6],[253,51,6],[278,28,4]])
+  };
+});
+const formatter = new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+const clock = sample => formatter.format(sample.stamp);
+const percent = value => value.toFixed(1) + '%';
+const portion = (sample,app) => Number((sample[app.device] * app.part).toFixed(1));
+const deviceApps = device => apps.filter(app => app.device === device);
+let device = 'cpu';
+let gate = 0;
+let chosenApp = 'compiler';
+let frame = 213;
+function partition(sample,resource) {
+  const [first,second] = deviceApps(resource);
+  const primary = portion(sample,first);
+  const secondary = portion(sample,second);
+  const total = sample[resource];
+  const service = Number((total * .10).toFixed(1));
+  return resource === 'cpu' ? [primary + secondary,service,total-primary-secondary-service] : [primary,secondary,total-primary-secondary];
+}
+function drawIcons() {
+  for (const canvas of document.querySelectorAll('canvas[data-icon]')) {
+    const {width,height} = canvas;
+    const context = canvas.getContext('2d');
+    context.clearRect(0,0,width,height);
+    context.save();
+    context.scale(width/32,height/32);
+    context.strokeStyle = '#ffffff';
+    context.fillStyle = '#ffffff';
+    if (canvas.dataset.icon === 'cpu' || canvas.dataset.icon === 'gpu') context.strokeStyle = getComputedStyle(canvas.parentElement).color;
+    context.lineWidth = 1.7;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    function path(points,closed=false) {
+      context.beginPath();
+      for (const [i,[x,y]] of points.entries()) i ? context.lineTo(x,y) : context.moveTo(x,y);
+      if (closed) context.closePath();
+      context.stroke();
+    }
+    switch(canvas.dataset.icon) {
+      case 'mark':
+        path([[3,16],[9,16],[12,9],[17,24],[21,12],[25,16],[29,16]]);
+        break;
+      case 'cpu':
+        context.strokeRect(8,8,16,16);
+        context.strokeRect(12,12,8,8);
+        for (const pin of [11,16,21]) {
+          path([[pin,4],[pin,8]]); path([[pin,24],[pin,28]]);
+          path([[4,pin],[8,pin]]); path([[24,pin],[28,pin]]);
+        }
+        break;
+      case 'gpu':
+        context.strokeRect(4,8,24,15);
+        for (const x of [11,21]) {
+          context.beginPath(); context.arc(x,15.5,3,0,Math.PI*2); context.stroke();
+        }
+        path([[9,23],[9,26],[24,26],[24,23]]);
+        break;
+      case 'compiler':
+        context.strokeRect(4,6,24,20);
+        path([[8,12],[12,16],[8,20]]);
+        path([[15,20],[23,20]]);
+        break;
+      case 'shell':
+        path([[4,14],[7,8],[13,8],[15,10],[27,10],[27,24],[4,24]],true);
+        path([[4,14],[27,14]]);
+        break;
+      case 'viewer':
+        path([[16,5],[26,11],[26,22],[16,28],[6,22],[6,11]],true);
+        path([[6,11],[16,17],[26,11]]);
+        path([[16,17],[16,28]]);
+        break;
+      case 'player':
+        context.strokeRect(4,7,24,18);
+        path([[12,11],[21,16],[12,21]],true);
+        break;
+    }
+    context.restore();
+  }
+}
+
+const directions = {
+  process:{title:'进程诊断',description:'先看占用最高的进程，再打开它的前后 25 秒。'},
+  map:{title:'资源路径',description:'沿着硬件、系统分组和应用，查看同一时刻的占用。'},
+  replay:{title:'峰值回放',description:'CPU 与 GPU 共用一条时间轴，从尖峰回到当时的应用。'}
+};
+const iconColors = {compiler:'#496981',shell:'#94723d',viewer:'#4d7669',player:'#676589'};
+let design = 'process';
+let appListMode = 'all';
+const root = $('main');
+const focusSelector = (name,value) => '[data-' + name + '="' + value + '"]';
+const selectedApp = () => apps.find(app => app.id === chosenApp);
+const safeApp = app => app ? app.label : words[device].gates[gate];
+function icon(app) {
+  return app ? '<span class="icon" style="--icon:' + iconColors[app.id] + '" aria-hidden="true"><canvas data-icon="' +
+    app.id + '" width="40" height="40"></canvas></span>' : '';
+}
+function deviceButtons(sample) {
+  return '<div class="device-strip">' + ['cpu','gpu'].map(resource => {
+    const item = words[resource];
+    return '<button class="device-card" data-resource="' + resource + '" aria-pressed="' + (resource === device) +
+      '"><span><strong>' + item.name + '</strong> <small>' + item.description + '</small></span><b class="num">' + percent(sample[resource]) +
+      '</b><span class="meter" aria-hidden="true"><b style="--value:' + sample[resource] + '%"></b></span></button>';
+  }).join('') + '</div>';
+}
+function breadcrumb(app) {
+  return '<ol class="breadcrumb" aria-label="选中资源路径">' + [words[device].name,words[device].gates[gate],app?.label].filter(Boolean)
+    .map(label => '<li>' + label + '</li>').join('') + '</ol>';
+}
+function appTable(sample,{all=true}={}) {
+  const visible = all && appListMode === 'all' ? apps : deviceApps(device);
+  const byLoad = [...visible].sort((a,b) => portion(sample,b) - portion(sample,a));
+  return '<div class="app-table"><div class="table-label"><span>应用 / 进程</span><span>资源</span><span style="text-align:right">占用</span></div>' +
+    byLoad.map(app => '<button class="app-row" data-app="' + app.id + '" aria-pressed="' + (chosenApp === app.id) +
+      '"><span class="app-name">' + icon(app) + '<span><strong>' + app.label + '</strong><small>' + app.process + '</small></span></span><span class="small muted">' +
+      app.device.toUpperCase() + '</span><span class="load mono">' + percent(portion(sample,app)) + '</span></button>').join('') + '</div>';
+}
+function groupRows(sample) {
+  const config = words[device];
+  return '<div class="groups">' + partition(sample,device).map((part,index) =>
+    '<button class="group-row" data-gate="' + index + '" aria-pressed="' + (index === gate) + '"><span>' + config.gates[index] +
+    '</span><span class="meter" aria-hidden="true"><b style="--value:' + Math.max(0,part) + '%"></b></span><span class="mono">' + percent(part) + '</span></button>').join('') + '</div>';
+}
+function sampleDetail(sample,{nearby=false}={}) {
+  const app = selectedApp();
+  const readValue = point => app ? portion(point,app) : partition(point,device)[gate];
+  const start = Math.max(0,Math.min(samples.length-25,frame-12));
+  const range = samples.slice(start,start+25);
+  return '<div class="inspected">' + icon(app) + '<div><h2>' + safeApp(app) + '</h2><span class="small muted">' +
+    (app ? app.process + ' · PID ' + app.pid : words[device].helps[gate]) + '</span></div><strong class="percent num">' +
+    percent(readValue(sample)) + '</strong></div>' + breadcrumb(app) +
+    (nearby ? '<div class="small-chart" aria-label="所选进程或系统分组的 25 秒占用">' + range.map(point =>
+      '<button type="button" data-near="' + point.index + '" tabindex="' + (point.index === frame ? 0 : -1) +
+      '" aria-pressed="' + (point.index === frame) + '" aria-label="' + clock(point) + '，' + percent(readValue(point)) +
+      '" title="' + clock(point) + ' · ' + percent(readValue(point)) + '" style="--value:' + readValue(point) +
+      '%"><span aria-hidden="true"></span></button>').join('') + '</div><div class="chart-caption"><time>' +
+      clock(range[0]) + '</time><span>25 秒占用 · 每柱一秒</span><time>' + clock(range.at(-1)) + '</time></div>' : '');
+}
+function rangePeak(index,resource) {
+  return samples.slice(index*5,index*5+5).reduce((best,point) => point[resource]>=best[resource] ? point : best);
+}
+function timeline(resource) {
+  const selectedGroup = Math.floor(frame/5);
+  return '<div class="history-col" data-rail="' + resource + '" role="group" aria-label="' + resource.toUpperCase() +
+    '，每柱五秒，左右方向键切换">' + Array.from({length:60},(_,i) => {
+      const top = rangePeak(i,resource);
+      return '<button type="button" data-history="' + resource + ':' + i + '" tabindex="' + (i === selectedGroup ? 0 : -1) +
+        '" aria-pressed="' + (i === selectedGroup) + '" aria-label="' + clock(samples[i*5]) + ' 起五秒，最高 ' + percent(top[resource]) +
+        '" title="' + clock(top) + ' · ' + percent(top[resource]) + '" style="--value:' + top[resource] +
+        '%"><span aria-hidden="true"></span></button>';
+    }).join('') + '</div>';
+}
+function seconds() {
+  const group = Math.floor(frame/5);
+  return '<div class="seconds" aria-label="组内逐秒选择">' + samples.slice(group*5,group*5+5).map(point =>
+    '<button type="button" data-second="' + point.index + '" aria-pressed="' + (point.index === frame) +
+    '" aria-label="' + clock(point) + ' ' + percent(point[device]) + '"><strong class="mono">' + percent(point[device]) +
+    '</strong><time>' + clock(point).slice(-2) + ' 秒</time></button>').join('') + '</div>';
+}
+function chartCaption() {
+  return '<div class="chart-caption"><time>' + clock(samples[0]) + '</time><span>每柱 5 秒最高</span><time>' + clock(samples.at(-1)) + '</time></div>';
+}
+function timebox() {
+  return '<section class="surface timebox"><div class="toolbar"><h2>' + words[device].name + ' · 五分钟回放</h2><div class="timeline-label">' +
+    clock(samples[frame]) + ' <button data-peak="' + device + '">定位峰值</button></div></div>' + timeline(device) + chartCaption() + seconds() + '</section>';
+}
+function processUI(sample) {
+  return deviceButtons(sample) + '<div class="workspace-grid"><section class="surface"><div class="toolbar"><h2>应用进程</h2><button type="button" data-action="filter" aria-pressed="' +
+    (appListMode === 'device') + '">只看所选资源</button></div>' + appTable(sample) + '</section><section class="surface"><div class="toolbar"><h2>进程详情</h2><time class="small muted">' +
+    clock(sample) + '</time></div>' + sampleDetail(sample,{nearby:true}) + groupRows(sample) + '</section></div>' + timebox();
+}
+function mapNode(type,key,label,metric,active,extra='') {
+  return '<button class="map-node" type="button" data-' + type + '="' + key + '" ' + extra + ' aria-pressed="' + active +
+    '">' + (type === 'resource' ? '<span class="icon" aria-hidden="true"><canvas data-icon="' + key + '" width="40" height="40"></canvas></span>' : '') +
+    '<span>' + label + '</span><small class="mono">' + percent(metric) + '</small></button>';
+}
+function mapUI(sample) {
+  const resources = ['cpu','gpu'];
+  return '<section class="surface map-zone" aria-label="硬件、系统和应用映射"><canvas class="map-wires" aria-hidden="true"></canvas><div class="map-columns">' +
+    '<section class="map-col"><h2>硬件</h2><div class="map-list map-device">' + resources.map(resource =>
+      mapNode('resource',resource,words[resource].name,sample[resource],device===resource)).join('') +
+    '</div></section><section class="map-col"><h2>系统分组</h2><div class="map-list">' + resources.map(resource =>
+      partition(sample,resource).map((value,index) => mapNode('map-gate',resource+':'+index,words[resource].gates[index],value,
+        device===resource&&gate===index)).join('')).join('') +
+    '</div></section><section class="map-col"><h2>应用</h2><div class="map-list map-apps">' + apps.map(app =>
+      mapNode('app',app.id,app.label,portion(sample,app),chosenApp===app.id)).join('') + '</div></section></div>' +
+    '<div class="map-summary">' + breadcrumb(selectedApp()) + '<strong class="mono">' +
+    percent(selectedApp() ? portion(sample,selectedApp()) : partition(sample,device)[gate]) + '</strong></div></section>' + timebox();
+}
+function replayUI(sample) {
+  return '<section class="surface dark-history"><div class="toolbar"><h2>CPU / GPU 同步回放</h2><button data-peak="' + device + '">定位 ' + words[device].name +
+    ' 峰值</button></div>' + ['cpu','gpu'].map(resource => '<div class="replay-plot"><button class="replay-source" data-resource="' + resource +
+      '" aria-pressed="' + (resource===device) + '">' + resource.toUpperCase() + '<b class="mono">' + percent(sample[resource]) + '</b></button>' +
+      timeline(resource) + '</div>').join('') + chartCaption() + seconds() + '</section>' +
+    '<div class="replay-lower"><section class="surface"><h2>' + words[device].name + ' · 当时的应用</h2>' +
+    appTable(sample,{all:false}) + '</section><section class="surface"><div class="toolbar"><h2>选中来源</h2><time class="small muted">' +
+    clock(sample) + '</time></div>' + sampleDetail(sample) + groupRows(sample) + '</section></div>';
+}
+function drawMap() {
+  const canvas = root.querySelector('.map-wires');
+  if (!canvas) return;
+  const bounds = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(bounds.width * ratio);
+  canvas.height = Math.round(bounds.height * ratio);
+  const cx = canvas.getContext('2d');
+  cx.scale(ratio,ratio);
+  function wire(from,to,strong,resource) {
+    const a = root.querySelector(from).getBoundingClientRect();
+    const b = root.querySelector(to).getBoundingClientRect();
+    const x1 = a.right - bounds.left - 3;
+    const x2 = b.left - bounds.left + 3;
+    const y1 = a.top + a.height / 2 - bounds.top;
+    const y2 = b.top + b.height / 2 - bounds.top;
+    const middle = (x1+x2)/2;
+    cx.beginPath();
+    cx.moveTo(x1,y1);
+    cx.bezierCurveTo(middle,y1,middle,y2,x2,y2);
+    cx.lineWidth = strong ? 2.6 : 1.1;
+    cx.strokeStyle = strong ? (resource==='cpu' ? '#9a6745' : '#627c68') : '#d5c8b7';
+    cx.stroke();
+  }
+  for (const [resource,index] of ['cpu','gpu'].flatMap(resource => [0,1,2].map(index => [resource,index]))) {
+    wire(focusSelector('resource',resource),focusSelector('map-gate',resource+':'+index),resource===device&&index===gate,resource);
+  }
+  for (const app of apps) wire(focusSelector('map-gate',app.device+':'+app.gate),focusSelector('app',app.id),chosenApp===app.id,app.device);
+}
+const layouts = {process:processUI,map:mapUI,replay:replayUI};
+function render(refocus) {
+  const sample = samples[frame];
+  document.documentElement.dataset.design = design;
+  const info = directions[design];
+  $('heading').textContent = info.title;
+  $('description').textContent = info.description;
+  $('stamp').textContent = clock(sample) + ' · ' + words[device].name + ' 回放';
+  for (const link of document.querySelectorAll('.design-select a')) {
+    if (link.hash === '#' + design) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  root.innerHTML = layouts[design](sample);
+  drawIcons();
+  drawMap();
+  if (refocus) root.querySelector(refocus)?.focus({preventScroll:true});
+}
+function selectResource(resource,newGate=0) {
+  if (resource===device&&newGate===gate) return;
+  device=resource;
+  gate=newGate;
+  chosenApp=apps.find(app => app.device===device&&app.gate===gate)?.id ?? null;
+}
+function navigate() {
+  const target = location.hash.slice(1);
+  design = Object.hasOwn(directions,target) ? target : 'process';
+  render();
+}
+addEventListener('hashchange',navigate);
+addEventListener('resize',drawMap);
+root.addEventListener('click',event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const values = button.dataset;
+  let action;
+  if (values.resource) {
+    selectResource(values.resource);
+    action=focusSelector('resource',values.resource);
+  } else if (values.app) {
+    const app = apps.find(item => item.id===values.app);
+    chosenApp=app.id;
+    device=app.device;
+    gate=app.gate;
+    action=focusSelector('app',app.id);
+  } else if (values.mapGate || values.gate!==undefined) {
+    if (values.mapGate) {
+      const [resource,index] = values.mapGate.split(':');
+      selectResource(resource,Number(index));
+      action=focusSelector('map-gate',values.mapGate);
+    } else {
+      selectResource(device,Number(values.gate));
+      action=focusSelector('gate',values.gate);
+    }
+  } else if (values.history) {
+    const [resource,index] = values.history.split(':');
+    selectResource(resource);
+    frame=rangePeak(Number(index),resource).index;
+    action=focusSelector('history',values.history);
+  } else if (values.second || values.near) {
+    frame=Number(values.second ?? values.near);
+    action=values.second ? focusSelector('second',frame) : focusSelector('near',frame);
+  } else if (values.peak) {
+    selectResource(values.peak);
+    frame=samples.reduce((best,point) => point[device]>=best[device] ? point : best).index;
+    action=focusSelector('second',frame);
+  } else if (values.action==='filter') {
+    appListMode=appListMode==='all' ? 'device' : 'all';
+    action=focusSelector('action','filter');
+  } else return;
+  render(action);
+});
+root.addEventListener('keydown',event => {
+  if (!['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  const item=event.target.closest('[data-history],[data-second],[data-near]');
+  if (!item) return;
+  event.preventDefault();
+  const step=event.key==='ArrowLeft' ? -1 : 1;
+  if (item.dataset.history) {
+    const [resource,index]=item.dataset.history.split(':');
+    const next=Math.max(0,Math.min(59,Number(index)+step));
+    selectResource(resource);
+    frame=rangePeak(next,resource).index;
+    render(focusSelector('history',resource+':'+next));
+  } else {
+    frame=Math.max(0,Math.min(299,frame+step));
+    render(focusSelector(item.hasAttribute('data-near') ? 'near' : 'second',frame));
+  }
+});
+navigate();
+
+</script></body></html>

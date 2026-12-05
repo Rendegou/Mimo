@@ -1,0 +1,1701 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThreadsMonitor · 界面原型</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px/1.5 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;color:#e9edf2;background:#101316;font-synthesis:none}
+body{margin:0;min-width:300px}
+button,a,input{font:inherit}
+button,a{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;color:inherit}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--accent,#7db2ff);outline-offset:3px}
+button:disabled{cursor:default;opacity:.48}
+button{border:1px solid var(--line,#343940);background:var(--button,#22272d);border-radius:7px;padding:7px 12px}
+button:hover:not(:disabled){background:var(--hover,#303943)}
+::selection{background:#527dba;color:white}
+.top{background:#14171b;border-bottom:1px solid #2b3037;min-height:67px;padding:12px 4vw;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:660;letter-spacing:-.02em;white-space:nowrap}
+.mark{width:29px;height:29px;display:grid;place-items:center;border-radius:8px;background:var(--mark,#293847);color:var(--accent,#99c3ff);flex:none}
+.mark canvas{width:19px;height:15px;display:block}
+.switch{display:flex;flex-wrap:wrap;gap:4px}
+.switch a{white-space:nowrap;border-radius:7px;padding:7px 12px;color:#bac2cd}
+.switch a:hover{background:#252a31}
+.switch a[aria-current]{background:#2a313c;color:#f4f7fb}
+.demo-label{font-size:12px;color:#aeb7c2;white-space:nowrap;display:flex;gap:8px;align-items:center}
+.demo-label button{padding:4px 7px}
+#stage{--paper:#f6f4ee;--panel:#fffcf6;--ink:#232c25;--muted:#536157;--line:#d8ddd2;--button:#fbfaf5;--hover:#e7ede2;--accent:#286043;--fill:rgba(60,122,82,.13);--select:#e6efe2;--mark:#e2ecdf;--plot:#f8faf4;--grid:#dce2d6;--status:#2f714b;color:var(--ink);background:var(--paper);min-height:calc(100vh - 67px);padding:30px 4vw 36px}
+#stage[data-mode=tray]{--paper:#101820;--panel:#19222a;--ink:#edf5fa;--muted:#a8bcc8;--line:#354752;--button:#22313b;--hover:#304552;--accent:#8be5d3;--fill:rgba(111,227,202,.14);--select:#253c41;--mark:#243e43;--plot:#17262e;--grid:#34434c;--status:#8be5d3;background:linear-gradient(158deg,#121b24,#1c2d36);padding-bottom:24px}
+#stage[data-mode=events]{--paper:#eeedf5;--panel:#f9f8fe;--ink:#26253d;--muted:#595776;--line:#d8d4e6;--button:#f8f6fd;--hover:#e9e5f7;--accent:#5341a8;--fill:rgba(102,79,185,.13);--select:#eae5fa;--mark:#e9e3fb;--plot:#f5f2fc;--grid:#ded9ed;--status:#415e5a}
+#stage[data-mode=graphite]{--paper:#17191c;--panel:#22252a;--ink:#f0f2f5;--muted:#aeb7c6;--line:#373c44;--button:#292d34;--hover:#353c47;--accent:#80b5ff;--fill:rgba(88,150,248,.16);--select:#1c3b64;--mark:#263e60;--plot:#1b1e23;--grid:#333943;--status:#8ad0a9}
+.wrap{max-width:1390px;margin:auto}
+.window-head,.title-line,.toolbar,.section-head,.status,.metric-row,.footer,.tray-caption,.detail-meta,.event-meta{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.window-head{border-bottom:1px solid var(--line);padding-bottom:17px}
+.window-head .right,.chart-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status{justify-content:flex-start;gap:7px;color:var(--muted);font-size:12px;white-space:nowrap}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--status);flex:none}
+.subtle,.muted{color:var(--muted)}
+.small{font-size:12px}
+.num,time,output,td:last-child{font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}
+h1{font-size:34px;letter-spacing:-.035em;line-height:1.23}
+h2{font-size:15px;font-weight:650;letter-spacing:-.015em}
+.title-line{margin:24px 0 17px;align-items:end}
+.title-line p{margin-top:5px;color:var(--muted)}
+.label{color:var(--muted);font-size:12px;display:block}
+.metric strong{font-size:34px;line-height:1.05;font-weight:640;letter-spacing:-.035em;display:block;margin-top:3px}
+.metric strong i{font-size:.47em;font-weight:550;font-style:normal;margin-left:2px}
+.metric-row{justify-content:flex-start;gap:23px;flex-wrap:wrap}
+.metric-row button{display:flex;align-items:center;gap:8px;background:var(--select);border-color:var(--line);color:var(--accent)}
+.metric-row button:hover{background:var(--hover)}
+.chart-box{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:19px 20px 13px}
+.toolbar{flex-wrap:wrap;margin-bottom:13px}
+.chart-actions button[aria-pressed=true]{background:var(--select);color:var(--accent)}
+.chart{display:block;width:100%;height:263px;border-radius:7px;background:var(--plot);cursor:crosshair;touch-action:pan-y}
+.chart-help{margin-top:8px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.section-head{padding:14px 0 9px;align-items:start}
+.section-head p{margin-top:3px}
+.rank{width:100%;border-collapse:collapse;table-layout:fixed}
+.rank :is(th,td){text-align:left;border-bottom:1px solid var(--line);padding:9px 4px;font-size:13px}
+.rank th{font-weight:500;color:var(--muted);font-size:11px}
+.rank th:first-child{width:36%}
+.rank th:nth-child(2){width:19%}
+.rank th:last-child,.rank td:last-child{text-align:right;width:19%}
+.rank td:first-child{font-weight:620;overflow-wrap:anywhere}
+.rank td:nth-child(2){color:var(--muted)}
+.track{height:5px;border-radius:4px;background:var(--line);overflow:hidden}
+.track span{display:block;height:100%;width:var(--value);background:var(--accent);border-radius:inherit}
+.detail h2{font-size:16px}
+.detail-meta{margin:9px 0;color:var(--muted);font-size:12px;flex-wrap:wrap;justify-content:flex-start}
+.detail-meta strong{color:var(--ink);font-size:14px}
+.footer{border-top:1px solid var(--line);margin-top:22px;padding-top:12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.peak-list{display:grid;gap:5px;margin-top:11px}
+.peak-list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:9px;text-align:left;padding:8px 9px;background:transparent;border-color:transparent}
+.peak-list button[aria-pressed=true]{background:var(--select);border-color:var(--line)}
+.peak-list strong{color:var(--accent);white-space:nowrap}
+.peak-list button span{display:block}
+.peak-list .small{overflow-wrap:anywhere}
+.tray-panel{background:var(--panel);border-radius:15px;overflow:hidden;box-shadow:0 18px 65px #050d157d}
+.tray-content{padding:15px 16px 11px}
+.tray-panel .brand{font-size:14px}
+.tray-panel .chart-box{border:0;padding:0;border-radius:0}
+.tray-panel .chart{height:139px}
+.tray-panel .metric strong{font-size:29px}
+.tray-panel .section-head{padding-top:8px;padding-bottom:4px}
+.tray-panel .rank :is(th,td){padding-block:6px}
+.tray-caption{background:#1d2831;border-top:1px solid var(--line);padding:9px 14px;flex-wrap:wrap}
+.event-list{margin:9px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.event-list button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;padding:15px 12px 15px 14px}
+.event-list button[aria-pressed=true]{background:var(--select)}
+.event-list .event-value{grid-column:2;grid-row:1/span 2;font-size:25px;color:var(--accent);letter-spacing:-.035em}
+.event-list .event-app{font-size:15px;font-weight:620;overflow-wrap:anywhere}
+.graphite-shortcuts{grid-area:peaks}
+.live-button{white-space:nowrap}
+@media(max-width:890px){
+}
+@media(max-width:680px){
+  #stage{padding:18px 4vw 22px}
+  .top{gap:8px}
+  .top .demo-label{order:1;margin-left:auto}
+  .top .switch{order:2;width:100%}
+  .switch a{padding:6px 8px}
+  .window-head,.title-line{align-items:flex-start;flex-wrap:wrap}
+  .title-line{margin:18px 0 12px}
+  h1{font-size:28px}
+  .chart-box,.event-detail{padding-inline:12px}
+  .chart{height:198px}
+}
+@media(max-width:400px){.rank th:first-child{width:42%}.rank th:nth-child(2){width:19%}.window-head{gap:8px}.metric-row{gap:10px}.chart-actions button{padding-inline:8px}.tray-panel .status{font-size:11px}}
+
+/* Each prototype keeps its own composition and controls. */
+.top{position:relative;z-index:1;padding-inline:max(24px,calc((100vw - 1352px)/2));background:#111216;border-color:#272a30}
+.top .brand{font-size:15px}
+.switch{gap:3px;padding:4px;background:#1b1d22;border-radius:9px}
+.switch a{font-size:13px;padding:6px 11px}
+.switch a[aria-current]{background:#343842}
+.top .demo-label button{background:#252831;border-color:#3b404b}
+.top .demo-label button:hover{background:#353a46}
+#stage{padding-inline:clamp(16px,4vw,64px)}
+#stage h1{letter-spacing:-.037em}
+#stage[data-mode=tray]{--paper:#202824;--panel:#151c18;--ink:#f2f7ef;--muted:#a5b4a9;--line:#35433a;--button:#232e27;--hover:#303e34;--accent:#dcfa91;--fill:#6f8a44;--select:#2d3924;--mark:#34462b;--plot:#1b261d;--grid:#364638;--status:#dcfa91;background:#202824}
+#stage[data-mode=workbench]{--paper:#f0f1ea;--panel:#f9f9f2;--ink:#212925;--muted:#51605a;--line:#cdd4ca;--button:#fafaf5;--hover:#e4ebe1;--accent:#275e48;--fill:#6b9b80;--select:#deeadd;--mark:#dbe8da;--plot:#eff5eb;--grid:#d5e0d3;--status:#275e48}
+#stage[data-mode=events]{--paper:#fbf5ef;--panel:#fffaf4;--ink:#31241f;--muted:#72594f;--line:#e2cfc2;--button:#fffaf4;--hover:#f7e6d9;--accent:#a53926;--fill:#d48972;--select:#f6e1d5;--mark:#f4ddd1;--plot:#faefe8;--grid:#ead7cc;--status:#a53926}
+#stage[data-mode=graphite]{--paper:#17191d;--panel:#22252b;--ink:#f0f2f5;--muted:#aeb7c6;--line:#353a43;--button:#292d35;--hover:#343c48;--accent:#8abaff;--fill:#426b9f36;--select:#203d64;--mark:#273e5d;--plot:#191c21;--grid:#333842;--status:#8ad0a9}
+.wrap{max-width:1260px}
+.brand .mark{width:28px;height:28px;border-radius:7px}
+.kbd{color:var(--muted);font-size:11px;letter-spacing:.015em}
+.meter-token{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px;color:var(--muted)}
+.meter-token strong{color:var(--ink);font:600 13px/1.4 "Cascadia Mono",Consolas,monospace}
+.view-meta{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.view-meta .status{gap:6px}
+.surface-heading{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:25px 0 19px;flex-wrap:wrap}
+.surface-heading p{margin-top:5px;color:var(--muted)}
+.tool-buttons{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.tool-buttons button{white-space:nowrap}
+.stack{display:flex;height:14px;background:var(--line);overflow:hidden;border-radius:4px}
+.stack span{min-width:0;width:var(--share);background:var(--band);border-inline-end:1px solid var(--panel)}
+.band-0{--band:var(--accent)}
+.band-1{--band:color-mix(in srgb,var(--accent),var(--panel) 18%)}
+.band-2{--band:color-mix(in srgb,var(--accent),var(--panel) 35%)}
+.band-3{--band:color-mix(in srgb,var(--accent),var(--panel) 51%)}
+.band-4{--band:color-mix(in srgb,var(--accent),var(--panel) 65%)}
+.band-5{--band:color-mix(in srgb,var(--muted),var(--panel) 48%)}
+.mono{font-family:"Cascadia Mono","SFMono-Regular",Consolas,monospace;font-variant-numeric:tabular-nums}
+.row-list{list-style:none;margin:0;padding:0}
+.row-list li{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:9px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.row-list li:last-child{border-bottom:0}
+.row-list li .dot{align-self:start;margin-top:7px;width:7px;height:7px;border-radius:2px;background:var(--band)}
+.row-list li strong{overflow-wrap:anywhere}
+.row-list .muted{font-size:11px}
+.row-list .row-value{font-size:13px}
+.row-list .row-name{display:grid;gap:2px;min-width:0}
+.tray-station{min-height:calc(100vh - 142px);max-width:1090px;margin:auto;display:grid;grid-template-columns:minmax(235px,1fr) minmax(0,424px);gap:30px 68px;align-items:center;align-content:center}
+.tray-intro{align-self:center}
+.tray-intro h1{font-size:clamp(38px,5.7vw,80px);line-height:1.05}
+.tray-intro p{color:var(--muted);margin-top:13px;max-width:31ch;line-height:1.8}
+.tray-intro .tray-live{margin-top:28px;border-top:1px solid var(--line);padding-top:14px;display:flex;flex-wrap:wrap;gap:10px 18px}
+.tray-unit{display:grid;gap:9px}
+.tray-unit .tray-panel{width:100%;border-radius:15px;background:var(--panel);box-shadow:0 16px 42px #11181175}
+.tray-unit .tray-content{padding:15px 17px}
+.tray-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tray-display{margin-top:13px;background:#1e2b20;border-radius:10px;padding:12px;color:var(--ink)}
+.tray-display .peak-jump{display:flex;align-items:start;justify-content:space-between;gap:9px;width:100%;text-align:left;border:0;padding:0;background:transparent}
+.tray-display .peak-jump:hover:not(:disabled){background:transparent}
+.tray-display .peak-jump:hover .tray-peak{color:#f0ffc6}
+.tray-peak{display:block;color:var(--accent);font-size:36px;font-weight:640;line-height:1.1;letter-spacing:-.04em;margin-top:2px}
+.tray-display .jump-label{color:var(--accent);font-size:11px;margin-top:6px;border-bottom:1px solid #75894a}
+.tray-attribution{margin-top:10px}
+.tray-attribution header{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}
+.tray-attribution header strong{font-size:13px;color:var(--accent)}
+.tray-attribution .stack{height:7px}
+.tray-attribution .row-list li{padding:6px 0}
+.tray-attribution .row-list .row-name{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+.tray-unit .tray-caption{background:#1b241e;padding:8px 12px}
+.tray-unit .tray-caption button{font-size:12px}
+.tray-dock{display:flex;align-items:center;justify-content:end;gap:10px;border:1px solid #435046;border-radius:10px;padding:5px 9px;color:#bac9be;background:#1b241f}
+.tray-dock button{padding:3px;background:var(--mark)}
+.tray-dock time{font-size:11px}
+.tray-closed{min-height:225px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;border-radius:15px}
+.heat-wrap{padding:19px 20px 15px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.heat-top{display:flex;justify-content:space-between;align-items:start;gap:10px;margin-bottom:17px;flex-wrap:wrap}
+.heat-top p{margin-top:3px}
+.heat-legend{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.heat-legend span[data-level]{width:13px;height:13px;border-radius:3px;background:var(--heat)}
+[data-level="0"]{--heat:#e4eae0}
+[data-level="1"]{--heat:#bdd3bf}
+[data-level="2"]{--heat:#8bb59e}
+[data-level="3"]{--heat:#5a9275}
+[data-level="4"]{--heat:#376c56}
+[data-level="5"]{--heat:#204b38}
+.heatmap{display:grid;gap:5px}
+.heat-row{display:grid;grid-template-columns:70px repeat(30,minmax(0,1fr));gap:3px;align-items:center}
+.heat-row time{font:12px/1.2 "Cascadia Mono",Consolas,monospace;color:var(--muted)}
+.heat-cell{width:100%;padding:0;border:0;border-radius:3px;height:28px;background:var(--heat);position:relative}
+.heat-cell:hover:not(:disabled){background:var(--heat);box-shadow:inset 0 0 0 2px #182521}
+.heat-cell[aria-pressed=true]{outline:2px solid #213a2e;outline-offset:1px;z-index:1}
+.heat-cell[aria-pressed=true]::after{content:"";position:absolute;inset:4px;border:1px solid white;border-radius:2px}
+.heat-cell[data-gap]{background:#e3e5df;border:1px dashed #627165}
+.heat-axis{margin-left:73px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:8px}
+.heat-readout{margin-top:11px;border-top:1px solid var(--line);padding-top:9px;color:var(--muted);font-size:12px;min-height:29px}
+.work-detail{display:grid;grid-template-columns:minmax(210px,.62fr) minmax(0,1.38fr);gap:32px;margin-top:18px;border-top:1px solid var(--line);padding-top:15px}
+.work-detail h2{font-size:19px}
+.work-detail .readout{font-size:38px;line-height:1.13;letter-spacing:-.04em;margin:5px 0 4px;color:var(--accent)}
+.work-detail .stack{margin-top:9px}
+.work-detail .stack-legend{margin-top:6px}
+.work-detail .rank :is(th,td){padding:6px 4px}
+.ledger{max-width:1070px}
+.ledger-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;border-bottom:2px solid var(--ink);padding:14px 0 16px;flex-wrap:wrap}
+.ledger-head h1{font-family:Georgia,"Microsoft YaHei UI",serif;font-size:clamp(38px,5vw,64px);font-weight:630;line-height:1.1}
+.ledger-head .ledger-date{font-size:12px;color:var(--muted);margin-top:7px}
+.ledger-grid{display:grid;grid-template-columns:minmax(230px,.65fr) minmax(0,1.35fr);gap:clamp(20px,4vw,63px);margin-top:22px}
+.ledger-list .section-head{padding-top:0;align-items:center}
+.ledger-list .event-list button{padding-block:12px}
+.ledger-list .event-list button[aria-pressed=true]{box-shadow:inset 2px 0 var(--accent)}
+.ledger-list .event-list .event-app{font-size:14px}
+.ledger-list .event-list .event-value{font-size:22px;font-family:Georgia,serif;font-weight:500}
+.ledger-story{padding-left:22px;border-left:1px solid var(--line);min-width:0}
+.ledger-story time{color:var(--accent);font-size:13px}
+.ledger-story h2{font-family:Georgia,"Microsoft YaHei UI",serif;font-size:clamp(26px,4vw,49px);letter-spacing:-.035em;line-height:1.07;margin:7px 0 12px;overflow-wrap:anywhere}
+.ledger-story .event-intro{line-height:1.75;color:var(--muted);max-width:60ch}
+.story-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);margin:18px 0;padding:12px 0;gap:11px}
+.story-facts strong{display:block;color:var(--accent);font:500 clamp(20px,3vw,34px)/1.15 Georgia,serif;letter-spacing:-.04em;margin-top:4px}
+.episode-strip{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:3px;align-items:end;height:65px;border-bottom:1px solid var(--line);margin-top:7px}
+.episode-strip button{padding:0;border:0;border-radius:3px 3px 0 0;background:#d8a494;height:var(--height);min-height:3px}
+.episode-strip button:hover:not(:disabled){background:#b97661}
+.episode-strip button[aria-pressed=true]{background:var(--accent)}
+.episode-times{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:5px}
+.ledger-story .row-list{margin-top:5px}
+.desk{max-width:1450px}
+.desk-shell{display:grid;grid-template-columns:169px minmax(0,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.desk-rail{background:#1b1e23;border-right:1px solid var(--line);padding:16px 10px}
+.desk-rail .brand{font-size:13px;gap:7px;margin-bottom:21px}
+.desk-rail .brand .mark{width:24px;height:24px}
+.desk-rail .section-head{padding:0 5px 5px}
+.desk-rail .peak-list{margin:0}
+.desk-rail .peak-list button{padding:6px}
+.desk-rail .peak-list button strong{font-size:12px}
+.desk-rail .status{margin:15px 0 0 5px}
+.desk-content{min-width:0;padding:17px 19px 13px;background:#181b20}
+.desk-content .surface-heading{margin:0 0 14px}
+.desk-content h1{font-size:26px}
+.desk-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(236px,29%);gap:13px}
+.desk-chart .chart{height:clamp(260px,39vh,368px)}
+.desk-chart .chart-box{padding:13px}
+.desk-chart .metric strong{font-size:29px}
+.desk-scrub{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;margin-top:10px;border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+.desk-scrub .tool-buttons button{padding:5px 8px}
+.desk-inspector{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px}
+.desk-inspector .section-head{padding-top:0}
+.desk-inspector .stack{margin:10px 0 5px}
+.desk-inspector .row-list{margin-top:6px}
+.desk-inspector .row-list li{padding-block:7px}
+.desk-caption{padding-top:10px;margin-top:12px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:11px}
+@media(max-width:1000px){.desk-shell{grid-template-columns:137px minmax(0,1fr)}.desk-grid{grid-template-columns:minmax(0,1fr)}.desk-chart .chart{height:210px}}
+@media(max-width:700px){
+  .top{padding:10px 4vw}
+  .top .demo-label{gap:4px}
+  .top .demo-label span{font-size:11px}
+  .switch a{padding:5px 8px}
+  .tray-station,.ledger-grid,.work-detail{grid-template-columns:minmax(0,1fr)}
+  .tray-station{min-height:0;gap:15px}
+  .tray-intro h1{font-size:34px}
+  .tray-intro p{margin-top:5px}
+  .tray-intro .tray-live{margin-top:9px;padding-top:6px}
+  .tray-unit{max-width:430px;width:100%;margin:auto}
+  .heat-wrap{padding:11px 8px}
+  .heat-row{grid-template-columns:44px repeat(30,minmax(0,1fr));gap:2px}
+  .heat-row time{font-size:8px}
+  .heat-cell{height:25px;border-radius:2px}
+  .heat-cell[aria-pressed=true]::after{display:none}
+  .heat-axis{margin-left:46px}
+  .work-detail{gap:12px}
+  .ledger-story{padding-left:0;border-left:0;padding-top:10px;border-top:1px solid var(--line)}
+  .ledger-grid{gap:13px}
+  .desk-shell{grid-template-columns:minmax(0,1fr)}
+  .desk-content{padding:12px 10px}
+  .desk-rail{grid-row:2;border:0;border-top:1px solid var(--line)}
+  .desk-rail .brand,.desk-rail .status{display:none}
+  .desk-rail .peak-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .desk-chart .chart-box{padding:9px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .heat-cell,.episode-strip button,.event-list button,.tray-display .peak-jump{transition:background-color 130ms ease,color 130ms ease}
+}
+
+.desk-content{grid-column:2;grid-row:1}
+.desk-rail{grid-column:1;grid-row:1}
+.ledger-story .episode-heading{font:650 14px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:0;margin:9px 0 0}
+.evidence-list{margin-top:17px;border-top:1px solid var(--line);padding-top:9px}
+.evidence-list summary{cursor:pointer;color:var(--accent);font-weight:620;font-size:13px;width:fit-content}
+@media(max-width:700px){
+  .desk-content{grid-column:1}
+  .desk-rail{grid-column:1;grid-row:2}
+}
+
+
+#stage[data-mode=workbench]{--paper:#f4f1eb;--panel:#faf7f2;--ink:#342d37;--muted:#6b606f;--line:#e8dfdf;--button:#fbf8f4;--hover:#efe6e8;--accent:#80556e;--fill:#b989a3;--select:#f0e4eb;--mark:#eee4ed;--plot:#f3eaed;--grid:#e3d9e2;--status:#80556e}
+body:has(#stage[data-mode=workbench]) .top{background:#f8f4ee;color:#463947;border-color:#e8e0df;--mark:#eee3ec;--accent:#80556e}
+body:has(#stage[data-mode=workbench]) .top :is(a,.demo-label){color:#6b5a6a}
+body:has(#stage[data-mode=workbench]) .top :is(.switch,.demo-label button){background:#eee6e8;border-color:#e6dbe1}
+body:has(#stage[data-mode=workbench]) .switch a:is(:hover,[aria-current]){background:#fbf8f5;color:#65435b}
+body:has(#stage[data-mode=workbench]) .top .demo-label button:hover{background:#e7dce2}
+[data-level="0"]{--heat:#eee3eb}
+[data-level="1"]{--heat:#decbdf}
+[data-level="2"]{--heat:#c8accb}
+[data-level="3"]{--heat:#b783a2}
+[data-level="4"]{--heat:#cb886e}
+[data-level="5"]{--heat:#a44d3d}
+.replay{max-width:1250px}
+.replay .surface-heading{margin:9px 0 20px;align-items:center}
+.replay .surface-heading h1{font-weight:620;font-size:clamp(26px,4.5vw,43px);letter-spacing:-.035em}
+.replay .view-meta{gap:8px 16px}
+.replay .view-meta button,.replay .tool-buttons button{border-radius:10px}
+.replay-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,.85fr);gap:15px;align-items:start}
+.heat-wrap{padding:20px 19px 15px;border:0;border-radius:17px;background:#fbf8f3;box-shadow:0 8px 24px #4e373808;min-width:0}
+.replay-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:19px}
+.replay-head h2{font-size:20px;font-weight:620}
+.replay-head p{margin-top:3px}
+.heat-modes{display:flex;gap:3px;background:#eee7e9;border-radius:11px;padding:3px}
+.heat-modes button{background:transparent;border:0;border-radius:8px;padding:6px 10px;font-size:12px}
+.heat-modes button[aria-pressed=true]{background:#fffaf6;box-shadow:0 2px 5px #47354112;color:#64415a}
+.heat-key{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-bottom:10px}
+.heat-legend span[data-level]{border-radius:8px}
+.heatmap{gap:7px}
+.heat-row{grid-template-columns:64px repeat(30,minmax(0,1fr));gap:2px;isolation:isolate}
+.heat-row time{font-size:10px}
+.heat-cell{height:28px;border-radius:7px;opacity:.93;border:0}
+.heat-cell:hover:not(:disabled){box-shadow:inset 0 0 0 1px #745069}
+.heat-cell[aria-pressed=true]{outline:2px solid #7b496a;outline-offset:1px;opacity:1;box-shadow:0 0 0 4px #f0ddea}
+.heat-cell[aria-pressed=true]::after{inset:4px 5px;border-radius:5px;border-color:#fff8ef}
+.heat-cell[data-gap]{background:#f4eced;border:1px dashed #9c8a9a}
+.heat-axis{margin-left:66px}
+.heat-readout{border:0;padding:7px 9px;margin:11px 0 0;background:#f5eeef;border-radius:8px;min-height:29px}
+.replay-side{background:#fbf8f3;border-radius:17px;padding:17px;box-shadow:0 8px 24px #4e373808}
+.replay-side .work-detail{display:block;margin:0;padding:0;border:0}
+.replay-side .work-detail h2{font-size:14px}
+.replay-side .work-detail .readout{font-size:40px;line-height:1.2;letter-spacing:-.04em;font-weight:600;color:#70445e;margin:0}
+.selected-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.replay-side .stack{height:9px;margin-top:13px;border-radius:8px}
+.replay-side .stack-legend{font-size:11px}
+.replay-processes{margin-top:17px;border-top:1px solid var(--line);padding-top:11px}
+.replay-processes .row-list .dot{border-radius:50%}
+.replay-processes .row-list li{grid-template-columns:9px minmax(0,1fr) auto}
+.replay-processes .row-list li strong{font-weight:560}
+.replay .desk-scrub{margin-top:13px;border:0;background:#eee6e8;border-radius:12px;padding:8px}
+.replay .desk-scrub .tool-buttons{gap:5px}
+.replay .desk-scrub .tool-buttons button{padding:5px 6px;background:#faf5f1;border-color:transparent;font-size:12px}
+.replay .desk-scrub .tool-buttons button:hover:not(:disabled){background:#e9dcdf}
+.lens{margin-top:13px;border-radius:13px;padding:13px 10px 10px;background:#f7efe9}
+.lens-title{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-inline:4px}
+.lens-grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:3px;margin-top:9px}
+.lens-point{display:grid;grid-template-rows:40px auto;gap:4px;justify-items:center;width:100%;border:0;background:transparent;border-radius:8px;padding:4px 1px;color:#6c5861;min-width:0}
+.lens-point:hover:not(:disabled){background:#ede1e4}
+.lens-point[aria-pressed=true]{background:#ecdee6;color:#563648}
+.lens-point span{height:var(--part);width:62%;align-self:end;background:var(--heat);min-height:4px;border-radius:7px 7px 5px 5px}
+.lens-point[data-gap] span{outline:1px dashed #947f89;background:transparent}
+.lens-point time{font-size:10px}
+.ring-field{display:grid;place-items:center;position:relative;background:#f8f1f2;border-radius:13px;min-height:310px;overflow:hidden}
+.heat-ring{display:block;width:100%;height:330px;cursor:crosshair;touch-action:pan-y}
+.heat-ring:focus-visible{outline-offset:-3px}
+.ring-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-45%);pointer-events:none;text-align:center;line-height:1.18;color:#6b4560}
+.ring-center strong{display:block;font-size:clamp(21px,3.8vw,34px);font-weight:620;letter-spacing:-.03em}
+.ring-center time{font-size:11px;color:#6b5667}
+.ring-hints{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:7px;color:var(--muted);font-size:11px}
+#stage[data-mode=events] .ledger-head{border-bottom:1px solid var(--line)}
+#stage[data-mode=events] .event-list button[aria-pressed=true]{box-shadow:none;border-radius:9px}
+#stage[data-mode=graphite] .desk-rail{border-right-color:#2d3138}
+#stage[data-mode=graphite] .desk-scrub{background:#22252b;border-color:transparent}
+#stage[data-mode=tray] .tray-intro h1{font-weight:580;letter-spacing:-.025em}
+@media(max-width:840px){.replay-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:550px){
+  .replay .surface-heading{margin:3px 0 12px}
+  .heat-wrap{padding:13px 10px 10px}
+  .replay-head{margin-bottom:11px}
+  .heat-row{grid-template-columns:44px repeat(30,minmax(0,1fr));gap:1.5px}
+  .heat-row time{font-size:8px}
+  .heat-cell{height:24px;border-radius:4px}
+  .heat-cell[aria-pressed=true]::after{display:none}
+  .heat-axis{margin-left:46px}
+  .lens{padding-inline:5px}
+  .lens-grid{gap:2px}
+  .lens-point time{font-size:8px}
+  .ring-field{min-height:250px}
+  .heat-ring{height:250px}
+}
+
+
+.replay[data-design=trace]{--accent:#4b685b;--muted:#52635b;--ink:#233a30;--line:#dfe8de;--select:#e5eee2;--hover:#eaf1e7}
+.replay[data-design=compare]{--accent:#78596d;--muted:#6c5967;--ink:#382b37;--line:#ebdee3;--select:#f1e3e8;--hover:#eee2e7}
+body:has(.replay[data-design=trace]) #stage{background:#eff2eb}
+body:has(#stage .replay[data-design=trace]) .top{background:#f5f7f1;border-color:#dce6db;--mark:#e1ebe0;--accent:#4b685b}
+body:has(#stage .replay[data-design=trace]) .top :is(.switch,.demo-label button){background:#e7eee4;border-color:#dde7dc}
+body:has(#stage .replay[data-design=trace]) .top :is(a,.demo-label){color:#52635b}
+body:has(#stage .replay[data-design=trace]) .switch a:is(:hover,[aria-current]){background:#fafbf7;color:#355747}
+.replay[data-design=trace] [data-level="0"]{--heat:#e4eee1}
+.replay[data-design=trace] [data-level="1"]{--heat:#cfdfcc}
+.replay[data-design=trace] [data-level="2"]{--heat:#a5c4ad}
+.replay[data-design=trace] [data-level="3"]{--heat:#739c8c}
+.replay[data-design=trace] [data-level="4"]{--heat:#cc9671}
+.replay[data-design=trace] [data-level="5"]{--heat:#aa654d}
+.replay[data-design=trace] :is(.heat-wrap,.replay-side){background:#fbfcf7}
+.replay[data-design=trace] :is(.heat-modes,.desk-scrub){background:#eaf0e7}
+.replay[data-design=trace] .heat-modes button[aria-pressed=true]{background:#fbfcf7;color:#355747}
+.replay[data-design=trace] .heat-readout{background:#edf3e9}
+.replay[data-design=trace] .lens{background:#f1f5ed}
+.replay[data-design=trace] .heat-cell[aria-pressed=true]{outline-color:#466e5e;box-shadow:0 0 0 4px #e9eee5}
+.replay[data-design=trace] .lens-point[aria-pressed=true]{background:#dfebde;color:#2c5241}
+.replay[data-design=trace] .heat-cell:hover:not(:disabled){box-shadow:inset 0 0 0 1px #456254}
+.replay[data-design=trace] .work-detail .readout{color:#416352}
+.linked-summary{background:#edf3e9;border-radius:12px;padding:12px;margin-bottom:12px}
+.linked-summary[data-preview]{background:#e6eee3}
+.linked-summary .stack{margin-top:9px}
+.linked-summary .stack-legend{line-height:1.4}
+.trace-title{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:7px;min-height:25px}
+.trace-title button{padding:3px 7px;font-size:11px}
+.trace-process-rows{display:grid;gap:2px}
+.trace-process{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;text-align:left;padding:8px 9px 7px;background:transparent;border:0;border-radius:10px}
+.trace-process:hover:not(:disabled),.trace-process[aria-pressed=true]{background:#e4eee2}
+.trace-process .row-name{min-width:0}
+.trace-process .row-name strong{display:block;overflow-wrap:anywhere;font-size:13px;font-weight:600}
+.trace-process .row-name span{display:block;font-size:10px}
+.trace-process .cpu{font-size:12px;align-self:center}
+.trace-process i{display:block;grid-column:1/-1;height:3px;background:#e4ece2;border-radius:8px}
+.trace-process i b{display:block;width:var(--amount);height:100%;border-radius:inherit;background:#789c86}
+.trace-foot{margin-top:7px;min-height:18px}
+.heat-cell[data-observed]::before{content:"";position:absolute;bottom:3px;left:50%;translate:-50% 0;width:4px;height:4px;border-radius:50%;background:#213e32;box-shadow:0 0 0 1px #f9fff5}
+.lens-point[data-preview]{background:#e2ecdf;outline:1px solid #88a395;outline-offset:-1px}
+.lens-point[data-observed] time::after{content:"";display:block;width:4px;height:4px;border-radius:50%;margin:2px auto 0;background:#315747}
+.replay[data-design=trace] .lens-point{position:relative}
+.replay[data-design=trace] .lens-point[data-observed]::before{content:"";position:absolute;top:calc(44px - var(--process-height));left:50%;translate:-50% 0;width:27%;height:var(--process-height);background:#355e4d;border-radius:4px;pointer-events:none}
+.trace-key{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;border-top:1px solid #dce8dc;padding-top:8px;font-size:12px;color:#516259}
+.trace-key b{color:#315747;overflow-wrap:anywhere}
+.ruler-detail{min-height:22px}
+.replay[data-design=compare] .lens{background:#f4ecec}
+.replay[data-design=compare] .replay-side{padding:15px}
+.compare-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.compare-head button{font-size:11px;padding:4px 7px}
+.pair-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pair-stats section{border-radius:11px;padding:9px;background:#f3ebf3;min-width:0}
+.pair-stats section:nth-child(2){background:#f8ebe5}
+.pair-stats .pair-title{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;color:#655264}
+.pair-stats .pair-title strong{font-size:11px}
+.pair-stats .pair-value{display:block;font-size:clamp(21px,2.4vw,34px);font-weight:590;letter-spacing:-.035em;line-height:1.15;margin-top:3px}
+.pair-stats .pair-delta{color:#874e41;font-size:11px;display:block;margin-top:3px;min-height:16px}
+.compare-rank{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:12px}
+.compare-rank :is(th,td){text-align:right;border-bottom:1px solid var(--line);padding:7px 3px;font-size:11px;white-space:nowrap}
+.compare-rank thead th{font-weight:560;color:#6d5665}
+.compare-rank :is(td,th):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;width:43%}
+.compare-rank tbody th{font-weight:600}
+.compare-rank tbody button{padding:3px 4px;border:0;background:transparent;text-align:left;font-size:11px;overflow-wrap:anywhere;width:100%;font-weight:600}
+.compare-rank tbody tr[data-compared]{background:#f1e5eb}
+.compare-rank tbody tr[data-compared] button{color:#70445e}
+.compare-rank tbody tr:last-child :is(th,td){border:0}
+.compare-rank [data-rise]{color:#914b3b;font-weight:650}
+.compare-rank [data-fall]{color:#4f6587;font-weight:650}
+.compare-note{font-size:11px;color:var(--muted);margin-top:9px;line-height:1.5}
+.heat-cell[data-reference]:not([aria-pressed=true]){outline:1px dashed #765e89;outline-offset:1px}
+.heat-cell[data-reference]::before{content:"";position:absolute;top:2px;left:2px;width:5px;height:5px;border-radius:50%;background:#594367;box-shadow:0 0 0 1px #f8f1fb}
+.lens-point[data-reference]{background:#ede2ee;box-shadow:inset 0 0 0 1px #ad91b8}
+.lens-point[data-reference] time::after{content:"A";display:block;color:#614674;font-size:8px;line-height:1}
+.comparison-key{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.comparison-key span{font-size:11px;padding:3px 6px;border-radius:7px;background:#efe5f0;color:#5d446b}
+.comparison-key span:nth-child(2){background:#f5e7df;color:#744637}
+.comparison-key .comparison-process{background:transparent;color:#6d5362}
+@media(max-width:550px){.replay-head .heat-modes button{font-size:11px;padding:5px 6px}.trace-key{gap:4px;flex-wrap:wrap}}
+
+
+#stage[data-mode=tray] .tray-station{gap:20px 42px}
+#stage[data-mode=tray][data-tray-zoom] .tray-station{max-width:1310px;grid-template-columns:minmax(155px,.46fr) minmax(0,1.54fr)}
+#stage[data-mode=tray][data-tray-zoom] .tray-unit{max-width:920px;width:100%;justify-self:end}
+#stage[data-mode=tray][data-tray-zoom] .tray-intro h1{font-size:clamp(27px,4vw,55px)}
+.tray-display{background:#1f2b21}
+.tray-meter{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tray-meter .peak-jump{display:flex;flex-direction:column;align-items:flex-start;width:auto;gap:0}
+.tray-meter .peak-jump:disabled{opacity:1}
+.tray-meter .peak-jump .tray-peak{font-size:clamp(30px,4vw,43px)}
+.tray-meter-actions{display:flex;justify-content:end;gap:5px;flex-wrap:wrap}
+.tray-meter-actions button,.tray-step button{background:#27382b;border-color:#3c5140;font-size:11px;padding:5px 8px;border-radius:8px}
+.tray-meter-actions button:hover:not(:disabled),.tray-step button:hover:not(:disabled){background:#344a38}
+.tray-meter-actions button[data-action=tray-peak]{color:#dcfa91}
+.tray-overview{position:relative;margin-top:9px}
+.tray-groups{height:71px;display:grid;grid-template-columns:repeat(60,minmax(0,1fr));gap:1px;align-items:end;border-bottom:1px solid #354739;position:relative}
+[data-tray-zoom] .tray-groups{height:137px;gap:2px;background:linear-gradient(to bottom,transparent 49%,#374b3b 50%,transparent 51%)}
+.tray-group{height:100%;display:flex;align-items:flex-end;justify-content:center;background:transparent;border:0;border-radius:5px 5px 2px 2px;padding:0 1px 1px;min-width:0;position:relative}
+.tray-group:hover:not(:disabled),.tray-group:focus-visible{background:#2e4131}
+.tray-group:focus-visible{outline-offset:0;z-index:1}
+.tray-group span{width:100%;height:var(--value);min-height:3px;max-width:11px;background:#748a58;border-radius:4px 4px 3px 3px;pointer-events:none}
+.tray-group[aria-pressed=true] span{background:#dcfa91}
+.tray-group[aria-pressed=true]{background:#33442d}
+.tray-group[data-high]::after{content:"";position:absolute;inset:auto 50% 0;width:3px;height:3px;translate:-50% 0;border-radius:50%;background:#fcffe3}
+.tray-group[data-missing] span{background:#929a89;min-height:2px;height:2px}
+.tray-ticks{display:flex;justify-content:space-between;gap:8px;margin-top:5px;color:#a9b9ab;font-size:10px}
+.tray-tip{height:19px;margin-top:5px;color:#cbd9bf;font-size:11px}
+.tray-expanded-detail{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:10px;margin-top:11px;align-items:stretch}
+.tray-second-sheet,.tray-process-sheet{background:#1c2720;border-radius:12px;padding:11px 12px;min-width:0}
+.tray-attribution.tray-process-sheet{margin:0}
+.tray-second-sheet header,.tray-process-sheet header{display:flex;justify-content:space-between;gap:7px;align-items:start}
+.tray-second-sheet header h2,.tray-process-sheet header h2{font-size:13px;color:#f0f5eb}
+.tray-step{display:flex;gap:4px;flex-wrap:wrap;justify-content:end}
+.tray-seconds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:9px}
+.tray-second{display:grid;grid-template-rows:52px auto auto;gap:2px;justify-items:center;padding:5px 2px 4px;width:100%;border:0;border-radius:8px;background:#26362a;color:#ebf4e9;font-size:10px}
+.tray-second span.paint{height:var(--value);min-height:3px;width:65%;align-self:end;background:#879b65;border-radius:5px 5px 3px 3px}
+.tray-second[aria-pressed=true]{background:#3a4c32;box-shadow:inset 0 0 0 1px #7d995c}
+.tray-second[aria-pressed=true] span.paint{background:#dcfa91}
+.tray-second[data-preview]{background:#405437}
+.tray-second[data-missing] span.paint{background:#a9ad9f}
+.tray-second span.num{color:#e0f0cf}
+.tray-second-note{margin-top:10px;color:#b5c4b4;font-size:11px}
+.tray-process-sheet .small{font-size:11px}
+.tray-process-sheet .row-list li{padding-block:5px}
+.tray-process-sheet .row-list li strong,.tray-process-sheet .row-value{font-size:12px}
+.tray-process-sheet .stack{margin-top:6px;height:7px}
+.tray-process-sheet .stack-legend{margin-top:3px;font-size:10px}
+.tray-caption .live-button,.tray-caption [data-action=open-workbench]{border-radius:8px}
+.tray-intro .tool-buttons{margin-top:12px}
+@media(max-width:910px){
+  #stage[data-mode=tray][data-tray-zoom] .tray-station{grid-template-columns:minmax(0,1fr);max-width:760px;align-content:start}
+  #stage[data-mode=tray][data-tray-zoom] .tray-intro{display:none}
+  #stage[data-mode=tray][data-tray-zoom] .tray-unit{max-width:none}
+}
+@media(max-width:570px){
+  .tray-expanded-detail{grid-template-columns:minmax(0,1fr)}
+  .tray-meter-actions button,.tray-step button{padding:4px 6px}
+  .tray-ticks time:nth-child(even){display:none}
+  [data-tray-zoom] .tray-groups{height:100px}
+  .tray-group{padding-inline:0}
+  .tray-groups{gap:1px !important}
+  .tray-unit .tray-content{padding:11px}
+  .tray-meter .peak-jump .tray-peak{font-size:30px}
+}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"><canvas class="logo" width="38" height="30"></canvas></span>ThreadsMonitor</div>
+  <nav class="switch" aria-label="原型切换">
+    <a href="#workbench">热力回放</a><a href="#tray">托盘快查</a><a href="#events">峰值日志</a><a href="#graphite">石墨蓝</a><a href="directions.html">三版对比</a>
+  </nav>
+  <div class="demo-label"><span>模拟数据</span><button id="reset-demo" type="button">重播样例</button></div>
+</header>
+<main id="stage"></main>
+<script>
+'use strict';
+
+const stage = document.querySelector('#stage');
+const routes = new Set(['tray','workbench','events','graphite']);
+const processNames = ['compile.exe','link.exe','msedge.exe','System','explorer.exe','MsMpEng.exe','GameBar.exe','SearchHost.exe'];
+const pids = [18420,19100,3680,4,4240,9532,10340,6220];
+const peakSpecs = [
+  { sequence: 37, value: 36.8, width: 5, app: 2 },
+  { sequence: 91, value: 57.2, width: 6, app: 5 },
+  { sequence: 149, value: 46.5, width: 3, app: 6 },
+  { sequence: 213, value: 86.4, width: 5, app: 0 },
+  { sequence: 271, value: 67.8, width: 4, app: 7 }
+];
+const epoch = new Date(2026,11,5,14,27,20).getTime();
+const timeFormatter = new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+const clock = timestamp => timeFormatter.format(timestamp);
+const pct = number => number === null ? '—' : number.toFixed(1) + '%';
+const clamp = (number,min,max) => Math.min(max,Math.max(min,number));
+const timeRange = sample => clock(sample.unixMS - 1000) + ' – ' + clock(sample.unixMS);
+const wave = (sequence, salt) => {
+  const number = Math.sin(sequence * 91.731 + salt * 10.667) * 43758.5453;
+  return number - Math.floor(number);
+};
+
+function makeSample(sequence) {
+  const unixMS = epoch + sequence * 1000;
+  const baseline = 5 + 4 * wave(sequence, 4) + 3 * Math.sin(sequence / 5) ** 2;
+  const peak = peakSpecs.find(item => Math.abs(item.sequence - sequence) <= 3 * item.width);
+  const distance = peak ? Math.abs(peak.sequence - sequence) : 0;
+  const value = peak ? baseline + (peak.value - baseline) * Math.exp(-((distance / peak.width) ** 2)) : baseline;
+  const cpu = sequence >= 112 && sequence <= 114 ? null : Number(value.toFixed(1));
+  const lead = peak && value > 18 ? peak.app : 2;
+  const order = [...new Set([lead, lead === 0 ? 1 : 2,3,4,5,7,0])].slice(0,5);
+  const shares = [.57,.175,.098,.055,.03];
+  return {
+    sequence, unixMS, cpu,
+    top: cpu === null ? [] : order.map((process,index) => ({
+      name: processNames[process], pid: pids[process],
+      cpu: Math.round(cpu * shares[index] * 10) / 10
+    }))
+  };
+}
+
+let sequence = 299;
+const live = Array.from({length:300},(_,index) => makeSample(index));
+let frozen = live.slice();
+let selected = 213;
+let mode = 'workbench';
+let heatStyle = 'trace';
+let traceProcess = null;
+let previewSequence = null;
+let referenceSample = makeSample(207);
+let comparedProcess = null;
+let lensAnchor = null;
+let ringObserver;
+let trayOpen = true;
+let trayZoom = false;
+let trayPreview = null;
+let trayFocusAfterRoute = null;
+let eventOrder = 'recent';
+let chartHover = null;
+let chartObserver;
+
+const view = () => frozen || live;
+const current = () => live.at(-1);
+const inspect = () => selected === null ? current() : view().find(sample => sample.sequence === selected);
+const isExpired = () => frozen && selected < live[0].sequence;
+
+function peaks() {
+  // The fixture defines deliberate spikes. Small baseline fluctuations are left out of the event list.
+  return peakSpecs.map(spec => view().find(sample => sample.sequence === spec.sequence)).filter(Boolean);
+}
+function highest() {
+  return view().reduce((best,sample) => sample.cpu !== null && (!best || sample.cpu >= best.cpu) ? sample : best,null);
+}
+function logo() {
+  return '<span class="mark" aria-hidden="true"><canvas class="logo" width="38" height="30"></canvas></span>';
+}
+function brand() {
+  return '<div class="brand">' + logo() + 'ThreadsMonitor</div>';
+}
+function status() {
+  return '<span class="status"><span class="status-dot" aria-hidden="true"></span>模拟采样 · 1 Hz</span>';
+}
+function liveButton() {
+  return '<button class="live-button" data-action="live"' + (frozen ? '' : ' disabled') + '>回到实时</button>';
+}
+function header() {
+  return '<div class="window-head">' + brand() + '<div class="right">' + status() + '<button data-action="export">导出 JSON</button></div></div>';
+}
+function metrics() {
+  const peak = highest();
+  return '<div class="metric-row"><div class="metric"><span class="label">实时整机 CPU</span><strong class="num" data-live>' + metricCPU(current()) + '</strong></div>' +
+    (peak ? '<button type="button" data-highest data-pick="' + peak.sequence + '"><span>5 分钟最高</span><strong class="num">' + pct(peak.cpu) + '</strong></button>' : '') + '</div>';
+}
+function metricCPU(sample) {
+  return sample.cpu === null ? '—' : sample.cpu.toFixed(1) + '<i>%</i>';
+}
+function chart() {
+  return '<section class="chart-box" aria-label="整机 CPU 曲线"><div class="toolbar">' + metrics() + '</div>' +
+    '<canvas class="chart" tabindex="0" aria-label="最近五分钟 CPU 曲线，点击选择时刻，也可使用左右方向键、Home 和 End" aria-describedby="plot-hint"></canvas>' +
+    '<div class="chart-help" id="plot-hint"><span>点曲线查看当时的进程</span><output data-hover></output><span>最近 5 分钟 · 整机容量</span></div></section>';
+}
+function rankTable(sample) {
+  if (sample.cpu === null) return '<p class="small muted">这一秒缺测，暂无进程榜。</p>';
+  if (!sample.top.length) return '<p class="small muted">这一秒没有录得进程占用。</p>';
+  return '<table class="rank" aria-label="按整机 CPU 占用排序的进程"><thead><tr><th scope="col">进程</th><th scope="col">PID</th><th scope="col">占用条</th><th scope="col">CPU</th></tr></thead><tbody>' +
+    sample.top.map(process => '<tr><td>' + process.name + '</td><td class="num">' + process.pid + '</td><td><div class="track" aria-hidden="true"><span style="--value:' + process.cpu + '%"></span></div></td><td class="num">' + pct(process.cpu) + '</td></tr>').join('') + '</tbody></table>';
+}
+function stateLine() {
+  return '<span data-state>' + (!frozen ? '跟随最新采样' : isExpired() ? '回放已锁定 · 已超出实时范围' : '回放已锁定 · ' + clock(inspect().unixMS)) + '</span>';
+}
+function footer() {
+  return '<div class="footer">' + stateLine() + '<span data-latest>最新采样 ' + clock(current().unixMS) + '</span></div>';
+}
+function peakControls(layout) {
+  const candidates = peaks().sort(eventOrder === 'recent' && mode === 'events' ? (a,b) => b.sequence-a.sequence : (a,b) => b.cpu-a.cpu);
+  if (!candidates.length) return '<p class="small muted">当前视图里没有演示峰值。</p>';
+  const items = candidates.map(sample => {
+    const attr = ' data-pick="' + sample.sequence + '" aria-pressed="' + (selected === sample.sequence) + '"';
+    if (layout === 'events') return '<li><button' + attr + '><span class="small muted num">' + clock(sample.unixMS) + '</span><span class="event-app">' + sample.top[0].name + '</span><strong class="event-value num">' + pct(sample.cpu) + '</strong></button></li>';
+    if (layout === 'chips') return '<button' + attr + '><time>' + clock(sample.unixMS) + '</time> · <strong>' + pct(sample.cpu) + '</strong></button>';
+    return '<button' + attr + '><span><time>' + clock(sample.unixMS) + '</time><span class="small muted">' + sample.top[0].name + '</span></span><strong class="num">' + pct(sample.cpu) + '</strong></button>';
+  }).join('');
+  if (layout === 'events') return '<ol class="event-list">' + items + '</ol>';
+  return '<div class="' + (layout === 'chips' ? 'graphite-peaks' : 'peak-list') + '">' + items + '</div>';
+}
+
+
+function meter(sample, text) {
+  return '<span class="meter-token">' + text + '<strong data-live-text>' + pct(sample.cpu) + '</strong></span>';
+}
+function contribution(sample) {
+  if (sample.cpu === null) return '<p class="small muted">这一秒缺测。</p>';
+  const total = sample.top.reduce((sum,process) => sum + process.cpu,0);
+  const other = Math.max(0,sample.cpu - total);
+  const bands = [...sample.top.map(process => process.cpu),other];
+  const blocks = bands.map((value,index) => '<span class="band-' + index + '" style="--share:' + (sample.cpu ? value / sample.cpu * 100 : 0) + '%"></span>').join('');
+  return '<div class="stack" role="img" aria-label="前五进程 ' + pct(total) + '，其余整机占用 ' + pct(other) + '">' + blocks + '</div>' +
+    '<div class="stack-legend small muted">前五合计 ' + pct(total) + ' · 其余占用 ' + pct(other) + '</div>';
+}
+function processRows(sample, limit = 5) {
+  if (!sample.top.length) return '<p class="small muted">这一秒没有可显示的进程记录。</p>';
+  return '<ol class="row-list" aria-label="按 CPU 排序的进程">' + sample.top.slice(0,limit).map((process,index) =>
+    '<li><span class="dot band-' + index + '" aria-hidden="true"></span><span class="row-name"><strong>' + process.name +
+    '</strong><span class="muted mono">PID ' + process.pid + '</span></span><span class="row-value mono">' + pct(process.cpu) + '</span></li>'
+  ).join('') + '</ol>';
+}
+function strongest(bucket) {
+  return bucket.reduce((best,sample) => sample.cpu !== null && (best.cpu === null || sample.cpu >= best.cpu) ? sample : best,bucket[0]);
+}
+function buckets(data, size) {
+  return Array.from({length:Math.ceil(data.length / size)},(_,index) => data.slice(index * size,(index + 1) * size));
+}
+
+function trayGroups() {
+  return buckets(view(),5);
+}
+function trayGroupIndex() {
+  return Math.floor((inspect().sequence - view()[0].sequence) / 5);
+}
+function trayGroupLabel(group) {
+  const top = strongest(group);
+  return clock(group[0].unixMS) + ' – ' + clock(group.at(-1).unixMS) + ' · 最高 ' + pct(top.cpu);
+}
+function trayTrace() {
+  const data = view();
+  const chosen = trayGroupIndex();
+  const groups = trayGroups();
+  const top = highest();
+  const bars = groups.map((group,index) => {
+    const sample = strongest(group);
+    return '<button class="tray-group" type="button" data-tray-group="' + index + '" aria-label="' + trayGroupLabel(group) +
+      '" aria-pressed="' + (index === chosen) + '" tabindex="' + (index === chosen ? 0 : -1) + '"' +
+      (top && sample.sequence === top.sequence ? ' data-high' : '') + (sample.cpu === null ? ' data-missing' : '') +
+      ' style="--value:' + (sample.cpu ?? 0) + '%"><span aria-hidden="true"></span></button>';
+  }).join('');
+  const ticks = [0,75,150,225,299].map(index => '<time>' + clock(data[index].unixMS) + '</time>').join('');
+  return '<div class="tray-overview"><div class="tray-groups" role="group" aria-label="五分钟整机 CPU，每柱显示五秒最高值，方向键浏览">' +
+    bars + '</div><div class="tray-ticks mono">' + ticks + '</div><div class="tray-tip mono" data-tray-tip>' +
+    trayGroupLabel(groups[chosen]) + '</div></div>';
+}
+function traySeconds() {
+  const group = trayGroupIndex();
+  const groups = trayGroups();
+  const active = inspect().sequence;
+  const samples = groups[group];
+  const bars = samples.map(sample => {
+    const tick = clock(sample.unixMS);
+    return '<button type="button" class="tray-second" data-tray-second="' + sample.sequence + '" aria-label="' + tick + '，整机 CPU ' + pct(sample.cpu) +
+       '" aria-pressed="' + (sample.sequence === active) + '"' + (sample.cpu === null ? ' data-missing' : '') +
+       ' style="--value:' + (sample.cpu ?? 0) + '%"><span class="paint" aria-hidden="true"></span><time class="mono">' + tick +
+       '</time><span class="num">' + pct(sample.cpu) + '</span></button>';
+  }).join('');
+  return '<header><div><h2>这 5 秒</h2><span class="small muted mono">' + clock(samples[0].unixMS) + ' – ' + clock(samples.at(-1).unixMS) +
+    '</span></div><div class="tray-step"><button data-action="tray-earlier"' + (group === 0 ? ' disabled' : '') +
+    '>前 5 秒</button><button data-action="tray-later"' + (group === groups.length-1 ? ' disabled' : '') +
+    '>后 5 秒</button></div></header><div class="tray-seconds" aria-label="五秒内的采样">' + bars + '</div>' +
+    '<p class="tray-second-note">悬停预览这秒的进程，点击后锁定。也可以用左右键逐秒查看。</p>';
+}
+function trayDetails() {
+  const preview = trayPreview === null ? null : view().find(sample => sample.sequence === trayPreview);
+  const sample = preview ?? inspect();
+  const heading = preview ? '这一秒 · 预览' : frozen ? '当秒进程' : '最新进程';
+  return '<header><div><h2>' + heading + '</h2><time class="small muted mono">' + clock(sample.unixMS) +
+    '</time></div><strong class="mono num">' + pct(sample.cpu) + '</strong></header>' + contribution(sample) + processRows(sample,trayZoom ? 5 : 3);
+}
+function tray() {
+  const peak = highest();
+  return '<div class="tray-station"><section class="tray-intro"><h1>托盘快查</h1><p>' + (trayZoom ?
+    '上方先找一段，再从左下选一秒。进程占用跟着时刻走。' : '每柱是五秒内的最高值。点一柱就能放大，看看当时是谁在跑。') + '</p>' +
+    '<div class="tray-live">' + status() + meter(current(),'实时 CPU') + '</div></section><div class="tray-unit">' +
+    (trayOpen ?
+    '<section class="tray-panel" aria-label="托盘面板"><div class="tray-content"><div class="tray-title">' + brand() +
+    '<button data-action="toggle-tray" aria-label="收起托盘面板">收起</button></div>' +
+    '<div class="tray-display"><div class="tray-meter"><button class="peak-jump" data-highest data-action="tray-peak"><span class="label">最近 5 分钟最高</span>' +
+    '<strong class="tray-peak num">' + pct(peak?.cpu ?? null) + '</strong></button><div class="tray-meter-actions">' +
+    '<button data-action="tray-peak">定位峰值</button><button data-action="tray-zoom" aria-expanded="' + trayZoom + '">' +
+    (trayZoom ? '收起时间轴' : '放大时间轴') + '</button></div></div><div data-timebar>' + trayTrace() + '</div></div>' +
+    (trayZoom ? '<div class="tray-expanded-detail"><section class="tray-second-sheet" data-tray-seconds>' + traySeconds() +
+      '</section><section class="tray-attribution tray-process-sheet" data-detail>' + trayDetails() + '</section></div>'
+      : '<section class="tray-attribution" data-detail>' + trayDetails() + '</section>') +
+    '</div><div class="tray-caption"><span class="small muted">' + stateLine() +
+    '</span><div class="tool-buttons">' + liveButton() + '<button data-action="open-workbench">打开主窗口</button></div></div></section>' :
+    '<div class="tray-closed"><span>面板已收起</span></div>') +
+    '<div class="tray-dock"><button data-action="toggle-tray" aria-label="切换托盘面板" aria-expanded="' + trayOpen + '">' + logo() +
+    '</button><time class="mono" data-clock>' + clock(current().unixMS) + '</time></div></div></div>';
+}
+function refreshTrayTimeline(history) {
+  const overview = stage.querySelector('[data-timebar]');
+  if (!overview) return;
+  const seconds = stage.querySelector('[data-tray-seconds]');
+  const active = document.activeElement;
+  const groupFocus = active?.dataset.trayGroup;
+  const secondFocus = active?.dataset.traySecond;
+  const actionFocus = seconds?.contains(active) ? active.dataset.action : null;
+  if (history || !frozen) {
+    overview.innerHTML = trayTrace();
+    if (groupFocus !== undefined) {
+      overview.querySelector('[tabindex="0"]').tabIndex = -1;
+      const focusedGroup = overview.querySelector('[data-tray-group="' + groupFocus + '"]');
+      focusedGroup.tabIndex = 0;
+      focusedGroup.focus({preventScroll:true});
+    }
+    if (seconds) {
+      seconds.innerHTML = traySeconds();
+      const restore = secondFocus !== undefined ? seconds.querySelector('[data-tray-second="' + secondFocus + '"]')
+        : actionFocus ? seconds.querySelector('[data-action="' + actionFocus + '"]:enabled') ?? seconds.querySelector('[aria-pressed=true]') : null;
+      (restore ?? (secondFocus !== undefined ? seconds.querySelector('[aria-pressed=true]') : null))?.focus({preventScroll:true});
+    }
+  }
+}
+function openTrayZoom(focus) {
+  if (trayZoom) {
+    if (focus) stage.querySelector(focus)?.focus({preventScroll:true});
+    return;
+  }
+  trayFocusAfterRoute = focus;
+  location.hash = 'tray-zoom';
+}
+function moveToTrayGroup(index,{expand = false,focus} = {}) {
+  const groups = trayGroups();
+  const group = groups[clamp(index,0,groups.length-1)];
+  pick(strongest(group).sequence);
+  if (expand) openTrayZoom(focus);
+}
+function trayHoverPreview(sequence) {
+  if (mode !== 'tray' || !trayZoom || trayPreview === sequence) return;
+  trayPreview = sequence;
+  for (const button of stage.querySelectorAll('[data-tray-second]')) {
+    button.toggleAttribute('data-preview',Number(button.dataset.traySecond) === sequence);
+  }
+  const detail = stage.querySelector('[data-detail]');
+  if (detail) detail.innerHTML = trayDetails();
+}
+
+
+function heatLevel(value) {
+  if (value === null || value < 10) return 0;
+  if (value < 20) return 1;
+  if (value < 35) return 2;
+  if (value < 55) return 3;
+  if (value < 75) return 4;
+  return 5;
+}
+function heatmap() {
+  const active = inspect().sequence;
+  return buckets(view(),60).map((row,rowIndex) => '<div class="heat-row"><time>' + clock(row[0].unixMS) + '</time>' +
+    buckets(row,2).map((bucket,columnIndex) => {
+      const best = strongest(bucket);
+      const start = bucket[0].sequence;
+      const end = bucket.at(-1).sequence;
+      const on = active >= start && active <= end;
+      const value = best.cpu === null ? '缺测' : '最高 ' + pct(best.cpu);
+      return '<button class="heat-cell" type="button" data-pick="' + best.sequence + '" data-start="' + start + '" data-end="' + end +
+        '" data-index="' + (rowIndex * 30 + columnIndex) + '" data-level="' + heatLevel(best.cpu) + '"' + (best.cpu === null ? ' data-gap' : '') +
+        ' tabindex="' + (on ? '0' : '-1') + '" aria-pressed="' + (frozen !== null && on) + '" aria-label="' +
+        clock(bucket[0].unixMS) + ' 到 ' + clock(bucket.at(-1).unixMS) + '，' + value + '"></button>';
+    }).join('') + '</div>').join('');
+}
+function heatText() {
+  const sample = inspect();
+  return (frozen ? '选中 ' : '最新 ') + clock(sample.unixMS) + ' · 整机 CPU ' + pct(sample.cpu);
+}
+
+
+function lensSamples() {
+  const data = view();
+  const center = lensAnchor ?? inspect().sequence;
+  const start = clamp(center - data[0].sequence - 6,0,data.length - 13);
+  return data.slice(start,start + 13);
+}
+function trackedProcess(sample) {
+  return traceProcess === null ? null : sample.top.find(process => process.pid === traceProcess.pid);
+}
+function traceDetail() {
+  const preview = previewSequence === null ? null : view().find(sample => sample.sequence === previewSequence);
+  const sample = preview ?? inspect();
+  const heading = preview ? '悬停预览' : frozen ? '选中这一秒' : '最新一秒';
+  return '<div class="linked-summary"' + (preview ? ' data-preview' : '') + '><div class="selected-head"><div><h2>' + heading +
+    '</h2><time class="small muted mono">' + clock(sample.unixMS) + '</time></div><div class="readout num">' + pct(sample.cpu) +
+    '</div></div>' + contribution(sample) + '</div>' +
+    '<div class="trace-title"><h2>点进程查看入榜轨迹</h2>' +
+    (traceProcess ? '<button data-action="trace-clear">清除追踪</button>' : '') + '</div>' +
+    (sample.top.length ? '<div class="trace-process-rows">' + sample.top.map(process =>
+      '<button class="trace-process" type="button" data-trace-process="' + process.pid + '" aria-pressed="' + (traceProcess?.pid === process.pid) +
+      '"><span class="row-name"><strong>' + process.name + '</strong><span class="muted mono">PID ' + process.pid +
+      '</span></span><span class="cpu mono">' + pct(process.cpu) + '</span><i aria-hidden="true"><b style="--amount:' + process.cpu + '%"></b></i></button>'
+    ).join('') + '</div>' : '<p class="small muted">这一秒没有可用进程榜。</p>') +
+    '<p class="trace-foot small muted">' + (traceProcess && !trackedProcess(sample) ? traceProcess.name + ' 在该秒无前五记录' : preview ? '点击柱条锁定这一秒' : '在放大窗悬停，可先预览进程榜') + '</p>';
+}
+function safeDelta(after,before) {
+  return after === null || before === null ? null : Math.round((after-before)*10)/10;
+}
+function deltaText(value) {
+  return value === null ? '—' : (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toFixed(1);
+}
+function comparisonRows(before,after) {
+  const identities = new Map();
+  for (const process of [...after.top,...before.top]) identities.set(process.pid,process.name);
+  return [...identities].map(([pid,name]) => {
+    const a = before.top.find(process => process.pid === pid)?.cpu ?? null;
+    const b = after.top.find(process => process.pid === pid)?.cpu ?? null;
+    return {pid,name,a,b,delta:safeDelta(b,a)};
+  }).sort((left,right) => {
+    if ((left.delta === null) !== (right.delta === null)) return left.delta === null ? 1 : -1;
+    return Math.abs(right.delta ?? right.b ?? right.a) - Math.abs(left.delta ?? left.b ?? left.a);
+  });
+}
+function compareDetail() {
+  const after = inspect();
+  const before = referenceSample;
+  const hostDelta = safeDelta(after.cpu,before.cpu);
+  const rows = comparisonRows(before,after);
+  const fact = (label,sample,diff) => '<section><div class="pair-title"><strong>' + label + '</strong><time class="mono">' +
+    clock(sample.unixMS) + '</time></div><strong class="pair-value num">' + pct(sample.cpu) + '</strong><span class="pair-delta">' + diff + '</span></section>';
+  return '<div class="compare-head"><h2>两个时刻的整机 CPU</h2><button data-action="pin-reference"' +
+    (before.sequence === after.sequence ? ' disabled' : '') + '>设当前为 A</button></div><div class="pair-stats">' +
+    fact('A · 对照',before,'固定时刻') + fact('B · 当前',after,hostDelta === null ? '占用差值不可用' : deltaText(hostDelta) + ' 个百分点') + '</div>' +
+    '<table class="compare-rank"><thead><tr><th scope="col">进程</th><th scope="col">A</th><th scope="col">B</th><th scope="col" title="B 减 A，单位为百分点">差值</th></tr></thead><tbody>' +
+    (rows.length ? rows.map(row => '<tr' + (comparedProcess?.pid === row.pid ? ' data-compared' : '') + '><th scope="row"><button data-compare-process="' + row.pid +
+      '" aria-pressed="' + (comparedProcess?.pid === row.pid) + '" title="PID ' + row.pid + '">' + row.name + '</button></th><td>' + pct(row.a) + '</td><td>' + pct(row.b) +
+      '</td><td' + (row.delta > 0 ? ' data-rise' : row.delta < 0 ? ' data-fall' : '') + '>' + deltaText(row.delta) + '</td></tr>').join('') :
+      '<tr><td colspan="4">这两个时刻都无可用进程榜</td></tr>') +
+    '</tbody></table><p class="compare-note">点进程可在图下查看 A、B 两秒的占用。— 表示缺测或未入榜。</p>';
+}
+function replayOverviewNotes() {
+  if (heatStyle === 'trace') {
+    const count = traceProcess ? lensSamples().filter(sample => trackedProcess(sample)).length : 0;
+    return '<div class="trace-key">' + (traceProcess
+      ? '<b>' + traceProcess.name + '</b><span>圆点标记入榜 · 柱内深色显示进程占用 · ' + count + '/13 秒有记录</span>'
+      : '<span>在右侧选择进程，图上会标出入榜位置。</span>') + '</div>';
+  }
+  if (heatStyle === 'compare') {
+    const sample = inspect();
+    const registered = frame => frame.top.find(process => process.pid === comparedProcess?.pid)?.cpu ?? null;
+    const reading = frame => comparedProcess ? ' · ' + pct(registered(frame)) : '';
+    return '<div class="comparison-key"><span>A 对照 · ' + clock(referenceSample.unixMS) + reading(referenceSample) +
+      (referenceSample.sequence < view()[0].sequence ? ' · 已超出图表范围' : '') + '</span><span>B 当前 · ' +
+      clock(sample.unixMS) + reading(sample) + '</span>' + (comparedProcess ? '<span class="comparison-process">' + comparedProcess.name + '</span>' : '') + '</div>';
+  }
+  return '';
+}
+function replayModeSwitch() {
+  const choices = [['trace','进程追踪'],['compare','双点对照'],['ribbon','原版热谱'],['ring','年轮']];
+  return '<div class="heat-modes" aria-label="热谱方案">' + choices.map(([key,label]) =>
+    '<button data-action="heat-' + key + '" aria-pressed="' + (heatStyle === key) + '">' + label + '</button>').join('') + '</div>';
+}
+function refreshLinkedDetails(refocus) {
+  const detail = stage.querySelector('.replay [data-detail]');
+  if (!detail) return;
+  detail.innerHTML = workDetails();
+  if (refocus) detail.querySelector(refocus)?.focus({preventScroll:true});
+}
+function updateLinkedMarkers({lensOnly = false} = {}) {
+  if (mode !== 'workbench' || !['trace','compare'].includes(heatStyle)) return;
+  const data = view();
+  const notes = stage.querySelector('[data-linked-notes]');
+  if (notes && !lensOnly) notes.innerHTML = replayOverviewNotes();
+  const dots = heatStyle === 'trace' && traceProcess !== null;
+  const reference = heatStyle === 'compare' ? referenceSample.sequence : null;
+  for (const cell of lensOnly ? [] : stage.querySelectorAll('.heat-cell')) {
+    const start = Number(cell.dataset.start);
+    const end = Number(cell.dataset.end);
+    const bucket = data.slice(Math.max(0,start-data[0].sequence),end-data[0].sequence+1);
+    const appears = dots && bucket.some(sample => trackedProcess(sample));
+    const atReference = reference !== null && reference >= start && reference <= end;
+    cell.toggleAttribute('data-observed',appears);
+    cell.toggleAttribute('data-reference',atReference);
+    const base = cell.dataset.originalLabel ?? cell.getAttribute('aria-label');
+    cell.dataset.originalLabel = base;
+    cell.setAttribute('aria-label',base + (appears ? '，' + traceProcess.name + ' 有入榜记录' : '') + (atReference ? '，A 对照点' : ''));
+  }
+  for (const point of stage.querySelectorAll('.lens-point')) {
+    const sequence = Number(point.dataset.pick);
+    const sample = data[sequence-data[0].sequence];
+    const process = dots && sample ? trackedProcess(sample) : null;
+    const atReference = reference === sequence;
+    point.toggleAttribute('data-preview',sequence === previewSequence && heatStyle === 'trace');
+    point.toggleAttribute('data-observed',Boolean(process));
+    point.toggleAttribute('data-reference',atReference);
+    point.style.setProperty('--process-height',process ? (process.cpu * .4) + 'px' : '0px');
+    const base = point.dataset.originalLabel ?? point.getAttribute('aria-label');
+    point.dataset.originalLabel = base;
+    point.setAttribute('aria-label',base + (process ? '，' + process.name + ' ' + pct(process.cpu) : '') + (atReference ? '，A 对照点' : ''));
+    point.title = point.getAttribute('aria-label');
+  }
+  const footer = stage.querySelector('[data-ruler-detail]');
+  if (!footer) return;
+  const sample = previewSequence === null ? inspect() : data[previewSequence-data[0].sequence] ?? inspect();
+  const process = trackedProcess(sample);
+  footer.textContent = dots ? clock(sample.unixMS) + ' · ' + traceProcess.name + ' · ' + (process ? pct(process.cpu) : '无前五记录') : '';
+}
+function showLensPreview(sequence) {
+  if (mode !== 'workbench' || heatStyle !== 'trace' || previewSequence === sequence) return;
+  previewSequence = sequence;
+  refreshLinkedDetails();
+  updateLinkedMarkers({lensOnly:true});
+}
+
+
+function workDetails() {
+  if (heatStyle === 'trace') return traceDetail();
+  if (heatStyle === 'compare') return compareDetail();
+  const sample = inspect();
+  return '<div class="selected-head"><div><h2>' + (frozen ? '选中这一秒' : '最新一秒') + '</h2><time class="small muted mono">' +
+    clock(sample.unixMS) + '</time></div><div class="readout num">' + pct(sample.cpu) + '</div></div>' +
+    contribution(sample) + '<section class="replay-processes"><h2>当时的进程</h2>' + processRows(sample) + '</section>';
+}
+function adjusters() {
+  return '<div class="tool-buttons"><button data-action="previous-second" aria-label="前一秒">前一秒</button><button data-action="next-second" aria-label="后一秒">后一秒</button>' + liveButton() + '</div>';
+}
+const heatLegend = () => '<div class="heat-legend" aria-label="热度按整机 CPU 从低到高"><span>低于 10%</span>' +
+  [0,1,2,3,4,5].map(index => '<span aria-hidden="true" data-level="' + index + '"></span>').join('') + '<span>75% 以上</span></div>';
+function replayLens() {
+  const active = inspect().sequence;
+  const samples = lensSamples();
+  const buttons = samples.map(sample => {
+    const tick = clock(sample.unixMS);
+    return '<button class="lens-point" data-lens-pick data-pick="' + sample.sequence + '" data-level="' + heatLevel(sample.cpu) + '"' +
+      (sample.cpu === null ? ' data-gap' : '') + ' aria-pressed="' + (sample.sequence === active && Boolean(frozen)) + '" aria-label="' +
+      tick + '：' + pct(sample.cpu) + '" title="' + tick + ' · ' + pct(sample.cpu) + '"><span aria-hidden="true" style="--part:' +
+      (sample.cpu ?? 0) + '%"></span><time class="mono">' + tick.slice(-2) + '</time></button>';
+  }).join('');
+  return '<div class="lens-title"><h2>逐秒放大</h2><span class="small muted mono">' + clock(samples[0].unixMS) + ' – ' +
+    clock(samples.at(-1).unixMS) + '</span></div><div class="lens-grid" aria-label="13 秒采样窗口">' + buttons + '</div>' +
+    (heatStyle === 'trace' ? '<div class="ruler-detail small muted mono" data-ruler-detail></div>' : '');
+}
+function ringCaption() {
+  const sample = inspect();
+  return '<strong class="num">' + pct(sample.cpu) + '</strong><time class="mono">' + clock(sample.unixMS) + '</time>';
+}
+function workbench() {
+  const ring = heatStyle === 'ring';
+  const visualization = ring
+    ? '<div class="ring-field"><canvas class="heat-ring" tabindex="0" aria-label="环形热力图，左右方向键移两秒，上下方向键切换分钟"></canvas>' +
+      '<div class="ring-center" data-ring-caption>' + ringCaption() + '</div></div><div class="ring-hints"><span>内圈最早 · 外圈最新</span><span>沿顺时针回放每分钟</span></div>'
+    : '<div class="heatmap" aria-label="按分钟分行的采样热力图，方向键移动，回车选择" data-heatmap>' + heatmap() +
+      '</div><div class="heat-axis mono"><span>起点</span><span>+30 秒</span><span>+59 秒</span></div>';
+  const title = heatStyle === 'trace' ? '热谱 · 进程追踪' : heatStyle === 'compare' ? '热谱 · 双点对照' : '热力回放';
+  const subtitle = heatStyle === 'trace' ? '点热区定位，在右侧选进程，看它哪些秒进入前五。' :
+    heatStyle === 'compare' ? '在热谱上固定 A，再点 B，比较卡顿前后的占用。' : '找出刚才那次卡顿，点开它发生的那一秒。';
+  return '<div class="wrap replay" data-design="' + heatStyle + '"><div class="surface-heading"><div><h1>' + title + '</h1><p>' + subtitle + '</p></div>' +
+    '<div class="view-meta">' + meter(current(),'实时 CPU') + '<button data-action="export">导出 JSON</button></div></div>' +
+    '<div class="replay-grid"><section class="heat-wrap"><div class="replay-head"><div><h2>' + (ring ? '时间年轮' : '五分钟热谱') +
+    '</h2><p class="small muted">' + (ring ? '每圈一分钟，每段两秒' : '每行一分钟，每格取两秒内的最高值') + '</p></div>' +
+    replayModeSwitch() + '</div>' +
+    '<div class="heat-key"><span>整机 CPU</span>' + heatLegend() + '</div>' + visualization +
+    '<div class="heat-readout mono" data-heat-readout>' + heatText() + '</div><section class="lens" data-lens>' + replayLens() + '</section><div data-linked-notes>' +
+    replayOverviewNotes() + '</div></section>' +
+    '<aside class="replay-side"><div class="work-detail" data-detail>' + workDetails() +
+    '</div><div class="desk-scrub">' + adjusters() + '</div></aside></div>' + footer() + '</div>';
+}
+const ringArc = {start:-Math.PI / 2 + .27,span:2 * Math.PI - .54};
+const ringInk = ['#e7d9e6','#dac3db','#c4a3c7','#b57d9e','#c5836b','#a44d3d'];
+
+function ringGeometry(canvas) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const radius = Math.min(width * .36,height * .415);
+  return {width,height,x:width/2,y:height/2,radius,inner:radius * .57,step:radius * .105};
+}
+function ringBuckets() {
+  return buckets(view(),60).map(row => buckets(row,2));
+}
+function ringPoint(canvas,event) {
+  const g = ringGeometry(canvas);
+  const bounds = canvas.getBoundingClientRect();
+  const x = event.clientX - bounds.left - g.x;
+  const y = event.clientY - bounds.top - g.y;
+  const distance = Math.hypot(x,y);
+  const rowIndex = Math.round((distance - g.inner) / g.step);
+  if (rowIndex < 0 || rowIndex > 4) return null;
+  const angle = ((Math.atan2(y,x) - ringArc.start) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  if (angle >= ringArc.span) return null;
+  const index = Math.floor(30 * angle / ringArc.span);
+  return strongest(ringBuckets()[rowIndex][index]);
+}
+function drawRing() {
+  const canvas = stage.querySelector('.heat-ring');
+  if (!canvas) return;
+  const g = ringGeometry(canvas);
+  if (!g.width || !g.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pixelsWide = Math.round(g.width * dpr);
+  const pixelsHigh = Math.round(g.height * dpr);
+  if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+    canvas.width = pixelsWide;
+    canvas.height = pixelsHigh;
+  }
+  const context = canvas.getContext('2d');
+  context.setTransform(dpr,0,0,dpr,0,0);
+  context.clearRect(0,0,g.width,g.height);
+  const selectedSequence = inspect().sequence;
+  const stepAngle = ringArc.span / 30;
+  let selection;
+  const rows = ringBuckets();
+  for (const [rowIndex,columns] of rows.entries()) {
+    const radius = g.inner + g.step * rowIndex;
+    for (const [column,bucket] of columns.entries()) {
+      const strongestPoint = strongest(bucket);
+      const start = ringArc.start + column * stepAngle;
+      context.beginPath();
+      context.strokeStyle = strongestPoint.cpu === null ? '#a99ba8' : ringInk[heatLevel(strongestPoint.cpu)];
+      context.lineWidth = Math.max(4,g.step * .65);
+      context.lineCap = 'round';
+      if (strongestPoint.cpu === null) context.setLineDash([1,4]);
+      context.arc(g.x,g.y,radius,start + .045,start + stepAngle - .045);
+      context.stroke();
+      context.setLineDash([]);
+      if (selectedSequence >= bucket[0].sequence && selectedSequence <= bucket.at(-1).sequence) {
+        selection = {radius,angle:start + stepAngle / 2};
+      }
+    }
+  }
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = '11px "Segoe UI", sans-serif';
+  context.fillStyle = '#6c5b6b';
+  for (const [position,label] of [[0,'00'],[.25,'15'],[.5,'30'],[.75,'45']]) {
+    const theta = position === 0 ? -Math.PI / 2 : ringArc.start + position * ringArc.span;
+    const distance = g.radius + 13;
+    context.fillText(label,g.x + Math.cos(theta)*distance,g.y + Math.sin(theta)*distance);
+  }
+  if (!selection) return;
+  const x = g.x + Math.cos(selection.angle) * selection.radius;
+  const y = g.y + Math.sin(selection.angle) * selection.radius;
+  context.beginPath();
+  context.arc(x,y,Math.max(5,g.step * .43),0,Math.PI * 2);
+  context.fillStyle = '#fbf7f2';
+  context.fill();
+  context.strokeStyle = '#794a68';
+  context.lineWidth = 2.5;
+  context.stroke();
+}
+function manageRing() {
+  ringObserver?.disconnect();
+  const canvas = stage.querySelector('.heat-ring');
+  if (!canvas) return;
+  ringObserver = new ResizeObserver(drawRing);
+  ringObserver.observe(canvas);
+  canvas.addEventListener('click',event => {
+    const point = ringPoint(canvas,event);
+    if (point) pick(point.sequence);
+  });
+  canvas.addEventListener('pointermove',event => {
+    if (event.pointerType === 'touch') return;
+    const point = ringPoint(canvas,event);
+    stage.querySelector('[data-heat-readout]').textContent = point ? clock(point.unixMS) + ' · 整机 CPU ' + pct(point.cpu) : heatText();
+  });
+  canvas.addEventListener('pointerleave',() => { stage.querySelector('[data-heat-readout]').textContent = heatText(); });
+  canvas.addEventListener('keydown',event => {
+    const steps = {ArrowLeft:-2,ArrowRight:2,ArrowUp:-60,ArrowDown:60};
+    if (!Object.hasOwn(steps,event.key)) return;
+    event.preventDefault();
+    pick(clamp(inspect().sequence + steps[event.key],view()[0].sequence,view().at(-1).sequence));
+  });
+  drawRing();
+}
+function syncReplay(history) {
+  if (mode !== 'workbench') return;
+  const lens = stage.querySelector('[data-lens]');
+  if (!lens) return;
+  if (history || !frozen) {
+    const active = document.activeElement;
+    const refocus = lens.contains(active) ? active.dataset.pick : null;
+    if (history || !refocus) {
+      lens.innerHTML = replayLens();
+      if (refocus) lens.querySelector('[data-pick="' + refocus + '"]')?.focus({preventScroll:true});
+    }
+  }
+  const caption = stage.querySelector('[data-ring-caption]');
+  if (caption) {
+    caption.innerHTML = ringCaption();
+    stage.querySelector('[data-heat-readout]').textContent = heatText();
+    drawRing();
+  }
+  if (history || !frozen) updateLinkedMarkers();
+}
+
+
+function episode(sample) {
+  const frame = view();
+  const anchor = frame.findIndex(item => item.sequence === sample.sequence);
+  const from = Math.max(0,anchor - 12);
+  const to = Math.min(frame.length,anchor + 13);
+  const window = frame.slice(from,to);
+  return '<div class="episode-strip" aria-label="所选前后采样点">' + window.map(point =>
+    '<button type="button" data-pick="' + point.sequence + '" aria-pressed="' + (point.sequence === sample.sequence) +
+    '" aria-label="' + clock(point.unixMS) + '，' + pct(point.cpu) + '" title="' + clock(point.unixMS) + ' · ' + pct(point.cpu) + '" style="--height:' + (point.cpu ?? 0) + '%"></button>'
+  ).join('') + '</div><div class="episode-times mono"><time>' + clock(window[0].unixMS) + '</time><time>' + clock(window.at(-1).unixMS) + '</time></div>';
+}
+function eventDetails() {
+  const sample = inspect();
+  const first = sample.top[0];
+  const topTotal = first ? sample.top.reduce((sum,process) => sum + process.cpu,0) : null;
+  return '<time class="mono">' + timeRange(sample) + '</time><h2>' + (first?.name ?? '该时刻缺测') + '</h2>' +
+    '<p class="event-intro">' + (first ? '这一秒占用最高的进程是 <strong>' + first.name + '</strong>，占整机 CPU 容量的 ' + pct(first.cpu) + '。' : '没有保存这一秒的整机读数和进程榜。') + '</p>' +
+    '<div class="story-facts"><span><span class="label">整机占用</span><strong class="num">' + pct(sample.cpu) + '</strong></span><span><span class="label">首位进程</span><strong class="num">' +
+    pct(first?.cpu ?? null) + '</strong></span><span><span class="label">前五合计</span><strong class="num">' + pct(topTotal) + '</strong></span></div>' +
+    '<h2 class="episode-heading">附近的采样点</h2>' +
+    episode(sample) + '<details class="evidence-list"><summary>查看该秒进程明细</summary>' + processRows(sample) + '</details>';
+}
+function events() {
+  return '<div class="wrap ledger"><header class="ledger-head"><div><h1>峰值日志</h1><p class="ledger-date mono">2026.12.05 / 最近五分钟</p></div><div class="view-meta">' +
+    meter(current(),'实时 CPU') + '<button data-action="export">导出 JSON</button></div></header><div class="ledger-grid">' +
+    '<section class="ledger-list"><div class="section-head"><h2>峰值事件</h2><button data-action="sort-events" aria-label="切换峰值排序">' +
+    (eventOrder === 'recent' ? '最近优先' : '占用优先') + '</button></div><div data-peaks>' + peakControls('events') + '</div></section>' +
+    '<article class="ledger-story" data-detail>' + eventDetails() + '</article></div><div class="footer">' + stateLine() + liveButton() + '</div></div>';
+}
+function graphiteDetails() {
+  const sample = inspect();
+  return '<div class="section-head"><div><h2>进程归因</h2><time class="small muted mono">' + timeRange(sample) + '</time></div><strong class="num">' +
+    pct(sample.cpu) + '</strong></div>' + contribution(sample) + processRows(sample);
+}
+function graphite() {
+  return '<div class="wrap desk"><div class="desk-shell"><section class="desk-content"><div class="surface-heading"><div><h1>CPU 历史</h1><p>采样窗口 5 分钟 · 每秒记录</p></div>' +
+    '<button data-action="export">导出 JSON</button></div><div class="desk-grid"><div class="desk-chart">' + chart() +
+    '<div class="desk-scrub">' + stateLine() + adjusters() + '</div></div><aside class="desk-inspector" data-detail>' + graphiteDetails() +
+    '</aside></div><div class="desk-caption"><span>采样分母：整机 CPU 容量</span><span data-latest>最新采样 ' +
+    clock(current().unixMS) + '</span></div></section><aside class="desk-rail">' + brand() +
+    '<div class="section-head"><h2>峰值书签</h2></div><div data-peaks>' + peakControls('list') + '</div>' + status() + '</aside></div></div>';
+}
+function sync({history = false} = {}) {
+  const latestSample = current();
+  for (const readout of stage.querySelectorAll('[data-live]')) readout.innerHTML = metricCPU(latestSample);
+  for (const readout of stage.querySelectorAll('[data-live-text]')) readout.textContent = pct(latestSample.cpu);
+  const currentTime = clock(latestSample.unixMS);
+  const latest = stage.querySelector('[data-latest]');
+  if (latest) latest.textContent = '最新采样 ' + currentTime;
+  const trayClock = stage.querySelector('[data-clock]');
+  if (trayClock) trayClock.textContent = currentTime;
+  const state = stage.querySelector('[data-state]');
+  if (state) {
+    state.textContent = frozen ? (isExpired() ? '回放已锁定 · 已超出实时范围' : '回放已锁定 · ' + clock(inspect().unixMS)) : '跟随最新采样';
+  }
+  for (const button of stage.querySelectorAll('.live-button')) button.disabled = !frozen;
+  const peak = highest();
+  const highestButton = stage.querySelector('[data-highest]');
+  if (highestButton && peak) {
+    highestButton.dataset.pick = peak.sequence;
+    highestButton.querySelector('strong').textContent = pct(peak.cpu);
+  }
+  if (history || !frozen) {
+    const detail = stage.querySelector('[data-detail]');
+    const element = document.activeElement;
+    const refocus = history && element?.matches('.episode-strip button') ? element.dataset.pick : null;
+    if (detail && (history || !detail.contains(element))) {
+      const expanded = detail.querySelector('details')?.open;
+      detail.innerHTML = detailViews[mode]();
+      if (expanded) detail.querySelector('details').open = true;
+      if (refocus) detail.querySelector('[data-pick="' + refocus + '"]')?.focus({preventScroll:true});
+    }
+  }
+  if (mode === 'tray') refreshTrayTimeline(history);
+  const heat = stage.querySelector('[data-heatmap]');
+  if (heat) {
+    const output = stage.querySelector('[data-heat-readout]');
+    if (!frozen && !heat.contains(document.activeElement)) heat.innerHTML = heatmap();
+    else {
+      const target = inspect().sequence;
+      for (const cell of heat.querySelectorAll('.heat-cell')) {
+        const on = target >= Number(cell.dataset.start) && target <= Number(cell.dataset.end);
+        cell.setAttribute('aria-pressed',Boolean(frozen && on));
+        if (history) cell.tabIndex = on ? 0 : -1;
+      }
+    }
+    if (!heat.contains(document.activeElement) || history) output.textContent = heatText();
+  }
+  if (history) {
+    for (const button of stage.querySelectorAll('[data-peaks] [data-pick][aria-pressed]')) {
+      button.setAttribute('aria-pressed',Number(button.dataset.pick) === selected);
+    }
+  }
+  syncControls();
+  syncReplay(history);
+  drawChart();
+}
+function syncControls() {
+  const first = view()[0].sequence;
+  const last = view().at(-1).sequence;
+  const previous = stage.querySelector('[data-action="previous-second"]');
+  const next = stage.querySelector('[data-action="next-second"]');
+  if (previous) previous.disabled = inspect().sequence <= first;
+  if (next) next.disabled = inspect().sequence >= last;
+}
+const detailViews = {tray:trayDetails,workbench:workDetails,events:eventDetails,graphite:graphiteDetails};
+
+
+const layouts = {tray,workbench,events,graphite};
+
+function renderLogos() {
+  for (const canvas of document.querySelectorAll('.logo')) {
+    const parent = canvas.parentElement;
+    const context = canvas.getContext('2d');
+    context.strokeStyle = getComputedStyle(parent).color;
+    context.lineWidth = 3.4;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.beginPath();
+    context.moveTo(2,17);
+    for (const [x,y] of [[9,17],[14,8],[20,24],[26,11],[30,17],[36,17]]) context.lineTo(x,y);
+    context.stroke();
+  }
+}
+
+function geometry(canvas) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  return {width,height,left:42,right:width-14,top:12,bottom:height-26};
+}
+function ratioOf(event, canvas) {
+  const g = geometry(canvas);
+  const x = event.clientX - canvas.getBoundingClientRect().left;
+  return clamp((x - g.left) / (g.right - g.left),0,1);
+}
+function sampleAt(ratio) {
+  const data = view();
+  return data[Math.round(ratio * (data.length - 1))];
+}
+
+function drawChart() {
+  const canvas = stage.querySelector('.chart');
+  if (!canvas) return;
+  const data = view();
+  const g = geometry(canvas);
+  if (g.width < 70 || g.height < 60) return;
+  const dpr = window.devicePixelRatio || 1;
+  const physicalWidth = Math.round(g.width * dpr);
+  const physicalHeight = Math.round(g.height * dpr);
+  if (canvas.width !== physicalWidth || canvas.height !== physicalHeight) {
+    canvas.width = physicalWidth;
+    canvas.height = physicalHeight;
+  }
+  const cx = canvas.getContext('2d');
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  cx.clearRect(0,0,g.width,g.height);
+  const styles = getComputedStyle(stage);
+  const color = name => styles.getPropertyValue('--' + name).trim();
+  const xOf = sample => g.left + (sample.sequence - data[0].sequence) / (data.length - 1) * (g.right-g.left);
+  const yOf = cpu => g.bottom - cpu / 100 * (g.bottom-g.top);
+  function line(x1,y1,x2,y2,stroke) {
+    cx.beginPath();
+    cx.strokeStyle = stroke;
+    cx.lineWidth = 1;
+    cx.moveTo(x1,y1);
+    cx.lineTo(x2,y2);
+    cx.stroke();
+  }
+  cx.font = '11px "Segoe UI", sans-serif';
+  cx.fillStyle = color('muted');
+  cx.textAlign = 'right';
+  for (const tick of g.height < 170 ? [100,50,0] : [100,75,50,25,0]) {
+    const y = yOf(tick);
+    line(g.left,y,g.right,y,color('grid'));
+    cx.fillText(tick + '%',g.left - 7,y + 4);
+  }
+  for (const tick of g.width < 500 ? [0,.5,1] : [0,.2,.4,.6,.8,1]) {
+    const sample = sampleAt(tick);
+    const x = xOf(sample);
+    line(x,g.top,x,g.bottom,color('grid'));
+    cx.textAlign = tick === 1 ? 'right' : tick === 0 ? 'left' : 'center';
+    cx.fillText(clock(sample.unixMS),x,g.height - 8);
+  }
+  const segments = [[]];
+  for (const sample of data) {
+    if (sample.cpu === null) {
+      if (segments.at(-1).length) segments.push([]);
+    } else segments.at(-1).push(sample);
+  }
+  for (const segment of segments) {
+    if (!segment.length) continue;
+    const first = segment[0];
+    cx.beginPath();
+    cx.moveTo(xOf(first),g.bottom);
+    for (const sample of segment) cx.lineTo(xOf(sample),yOf(sample.cpu));
+    cx.lineTo(xOf(segment.at(-1)),g.bottom);
+    cx.closePath();
+    cx.fillStyle = color('fill');
+    cx.fill();
+    cx.beginPath();
+    cx.moveTo(xOf(first),yOf(first.cpu));
+    for (const sample of segment.slice(1)) cx.lineTo(xOf(sample),yOf(sample.cpu));
+    cx.strokeStyle = color('accent');
+    cx.lineWidth = 1.65;
+    cx.lineJoin = 'round';
+    cx.stroke();
+  }
+  function marker(sample, radius) {
+    if (sample.cpu === null) return;
+    cx.beginPath();
+    cx.arc(xOf(sample),yOf(sample.cpu),radius,0,Math.PI * 2);
+    cx.fillStyle = color('accent');
+    cx.fill();
+    cx.lineWidth = 2;
+    cx.strokeStyle = color('plot');
+    cx.stroke();
+  }
+  for (const sample of peaks()) marker(sample,3.5);
+  const active = inspect();
+  const hover = chartHover === null ? null : sampleAt(chartHover);
+  if (active) {
+    if (frozen) line(xOf(active),g.top,xOf(active),g.bottom,color('accent'));
+    marker(active,5);
+  }
+  if (hover) {
+    cx.setLineDash([3,4]);
+    line(xOf(hover),g.top,xOf(hover),g.bottom,color('muted'));
+    cx.setLineDash([]);
+    marker(hover,4);
+  }
+  stage.querySelector('[data-hover]').textContent = hover ? clock(hover.unixMS) + ' · ' + pct(hover.cpu) : '';
+}
+
+function manageChart() {
+  chartObserver?.disconnect();
+  const canvas = stage.querySelector('.chart');
+  if (!canvas) return;
+  chartObserver = new ResizeObserver(drawChart);
+  chartObserver.observe(canvas);
+  canvas.addEventListener('pointermove',event => {
+    if (event.pointerType === 'touch') return;
+    chartHover = ratioOf(event,canvas);
+    drawChart();
+  });
+  canvas.addEventListener('pointerleave',() => {
+    chartHover = null;
+    drawChart();
+  });
+  canvas.addEventListener('click',event => pick(sampleAt(ratioOf(event,canvas)).sequence));
+  canvas.addEventListener('keydown',event => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const data = view();
+    const first = data[0].sequence;
+    const last = data.at(-1).sequence;
+    const target = event.key === 'Home' ? first : event.key === 'End' ? last :
+      clamp(inspect().sequence + (event.key === 'ArrowLeft' ? -1 : 1),first,last);
+    chartHover = null;
+    pick(target);
+  });
+  drawChart();
+}
+
+function pick(target,{keepLens = false} = {}) {
+  if (!view().some(sample => sample.sequence === target)) return;
+  if (!frozen) frozen = live.slice();
+  selected = target;
+  trayPreview = null;
+  previewSequence = null;
+  if (!keepLens) lensAnchor = target;
+  sync({history:true});
+}
+function render(focusAction) {
+  const hash = location.hash.slice(1);
+  trayZoom = hash === 'tray-zoom';
+  mode = trayZoom ? 'tray' : routes.has(hash) ? hash : 'workbench';
+  stage.dataset.mode = mode;
+  stage.toggleAttribute('data-tray-zoom',trayZoom);
+  trayPreview = null;
+  previewSequence = null;
+  chartHover = null;
+  stage.innerHTML = layouts[mode]();
+  for (const link of document.querySelectorAll('.switch a')) {
+    if (link.hash === '#' + mode) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  renderLogos();
+  manageChart();
+  manageRing();
+  syncControls();
+  updateLinkedMarkers();
+  if (focusAction) stage.querySelector('[data-action="' + focusAction + '"]')?.focus();
+  if (mode === 'tray' && trayFocusAfterRoute) {
+    stage.querySelector(trayFocusAfterRoute)?.focus({preventScroll:true});
+    trayFocusAfterRoute = null;
+  }
+}
+function exportJSON() {
+  const data = {Demo:true, SampleRateHz:1, SelectedSequence:selected, Samples:view()};
+  if (mode === 'workbench' && heatStyle === 'compare') data.ReferenceSample = referenceSample;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'threadsmonitor-demo.json';
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+
+stage.addEventListener('click',event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.hasAttribute('data-tray-group')) {
+    moveToTrayGroup(Number(button.dataset.trayGroup),{expand:true,focus:trayZoom ? null : '.tray-second[aria-pressed=true]'});
+    return;
+  }
+  if (button.hasAttribute('data-tray-second')) {
+    pick(Number(button.dataset.traySecond));
+    return;
+  }
+  if (button.hasAttribute('data-compare-process')) {
+    const pid = Number(button.dataset.compareProcess);
+    comparedProcess = comparedProcess?.pid === pid ? null : comparisonRows(referenceSample,inspect()).find(row => row.pid === pid) ?? null;
+    refreshLinkedDetails('[data-compare-process="' + pid + '"]');
+    updateLinkedMarkers();
+    return;
+  }
+  if (button.hasAttribute('data-trace-process')) {
+    const pid = Number(button.dataset.traceProcess);
+    const sample = previewSequence === null ? inspect() : view().find(item => item.sequence === previewSequence) ?? inspect();
+    traceProcess = traceProcess?.pid === pid ? null : sample.top.find(item => item.pid === pid) ?? null;
+    refreshLinkedDetails('[data-trace-process="' + pid + '"]');
+    updateLinkedMarkers();
+    return;
+  }
+  if (button.hasAttribute('data-pick')) {
+    if (button.hasAttribute('data-lens-pick') && lensAnchor === null) lensAnchor = inspect().sequence;
+    pick(Number(button.dataset.pick),{keepLens:button.hasAttribute('data-lens-pick')});
+    return;
+  }
+  switch (button.dataset.action) {
+    case 'tray-zoom':
+      if (trayZoom) {
+        trayFocusAfterRoute = '[data-action=tray-zoom]';
+        location.hash = 'tray';
+      } else {
+        openTrayZoom('[data-action=tray-zoom]');
+      }
+      break;
+    case 'tray-peak': {
+      const peak = highest();
+      if (peak) pick(peak.sequence);
+      openTrayZoom('.tray-second[aria-pressed=true]');
+      break;
+    }
+    case 'tray-earlier':
+    case 'tray-later':
+      moveToTrayGroup(trayGroupIndex() + (button.dataset.action === 'tray-earlier' ? -1 : 1));
+      break;
+    case 'trace-clear':
+      traceProcess = null;
+      refreshLinkedDetails('[data-trace-process]');
+      updateLinkedMarkers();
+      break;
+    case 'pin-reference':
+      referenceSample = inspect();
+      refreshLinkedDetails();
+      stage.querySelector('.lens-point[aria-pressed="true"], .lens-point')?.focus({preventScroll:true});
+      updateLinkedMarkers();
+      break;
+    case 'heat-trace':
+    case 'heat-compare':
+    case 'heat-ribbon':
+    case 'heat-ring':
+      heatStyle = button.dataset.action.slice(5);
+      render(button.dataset.action);
+      break;
+    case 'live':
+      lensAnchor = null;
+      frozen = null;
+      selected = null;
+      render();
+      (stage.querySelector('.chart, .tray-group[aria-pressed=true], .heat-cell[tabindex="0"], .heat-ring') || document.querySelector('.switch [aria-current]'))?.focus({preventScroll:true});
+      break;
+    case 'toggle-tray':
+      trayOpen = !trayOpen;
+      render();
+      stage.querySelector('.tray-dock button')?.focus({preventScroll:true});
+      break;
+    case 'previous-second':
+    case 'next-second': {
+      const step = button.dataset.action === 'previous-second' ? -1 : 1;
+      const target = inspect().sequence + step;
+      pick(target);
+      if (button.disabled) stage.querySelector('.chart, .heat-cell[tabindex="0"]')?.focus({preventScroll:true});
+      break;
+    }
+    case 'open-workbench':
+      location.hash = 'workbench';
+      break;
+    case 'sort-events':
+      eventOrder = eventOrder === 'recent' ? 'cpu' : 'recent';
+      button.textContent = eventOrder === 'recent' ? '最近优先' : '占用优先';
+      stage.querySelector('[data-peaks]').innerHTML = peakControls('events');
+      break;
+    case 'export':
+      exportJSON();
+      break;
+  }
+});
+stage.addEventListener('keydown',event => {
+  const group = event.target.closest('.tray-group');
+  const second = event.target.closest('.tray-second');
+  if (group && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+    event.preventDefault();
+    const index = Number(group.dataset.trayGroup);
+    const target = event.key === 'Home' ? 0 : event.key === 'End' ? 59 : clamp(index + (event.key === 'ArrowLeft' ? -1 : 1),0,59);
+    const next = stage.querySelector('[data-tray-group="' + target + '"]');
+    group.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+    return;
+  }
+  if (second && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    const data = view();
+    const next = clamp(Number(second.dataset.traySecond) + (event.key === 'ArrowLeft' ? -1 : 1),data[0].sequence,data.at(-1).sequence);
+    pick(next);
+    stage.querySelector('[data-tray-second="' + next + '"]')?.focus({preventScroll:true});
+    return;
+  }
+  const cell = event.target.closest('.heat-cell');
+  if (cell && event.key === 'Enter') {
+    event.preventDefault();
+    pick(Number(cell.dataset.pick));
+    return;
+  }
+  const steps = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-30,ArrowDown:30};
+  if (!cell || !Object.hasOwn(steps,event.key)) return;
+  event.preventDefault();
+  const index = clamp(Number(cell.dataset.index) + steps[event.key],0,149);
+  const target = stage.querySelector('.heat-cell[data-index="' + index + '"]');
+  cell.tabIndex = -1;
+  target.tabIndex = 0;
+  target.focus();
+});
+stage.addEventListener('focusin',event => {
+  const group = event.target.closest('.tray-group');
+  if (group) stage.querySelector('[data-tray-tip]').textContent = group.getAttribute('aria-label');
+  const cell = event.target.closest('.heat-cell');
+  if (cell) stage.querySelector('[data-heat-readout]').textContent = cell.getAttribute('aria-label');
+});
+stage.addEventListener('focusout',event => {
+  if (event.target.matches('.heat-cell') && !event.relatedTarget?.closest('.heatmap')) {
+    stage.querySelector('[data-heat-readout]').textContent = heatText();
+  }
+});
+stage.addEventListener('pointerover',event => {
+  if (event.pointerType !== 'touch') {
+    const group = event.target.closest('.tray-group');
+    const second = event.target.closest('.tray-second');
+    if (group) stage.querySelector('[data-tray-tip]').textContent = group.getAttribute('aria-label');
+    if (second) trayHoverPreview(Number(second.dataset.traySecond));
+  }
+  const point = event.target.closest('.lens-point');
+  if (point && event.pointerType !== 'touch') {
+    showLensPreview(Number(point.dataset.pick));
+  }
+  const cell = event.target.closest('.heat-cell');
+  if (cell) stage.querySelector('[data-heat-readout]').textContent = cell.getAttribute('aria-label');
+});
+stage.addEventListener('pointerout',event => {
+  if (event.target.closest('.tray-second') && !event.relatedTarget?.closest('.tray-second')) trayHoverPreview(null);
+  if (event.target.closest('.tray-group') && !event.relatedTarget?.closest('.tray-group')) {
+    stage.querySelector('[data-tray-tip]').textContent = trayGroupLabel(trayGroups()[trayGroupIndex()]);
+  }
+  if (event.target.closest('.lens-point') && !event.relatedTarget?.closest('.lens-point')) {
+    showLensPreview(null);
+  }
+  if (event.target.matches('.heat-cell')) stage.querySelector('[data-heat-readout]').textContent = heatText();
+});
+
+window.addEventListener('hashchange',() => render());
+window.addEventListener('keydown',event => {
+  if (event.key !== 'Escape') return;
+  if (mode === 'tray' && trayOpen && trayZoom) {
+    trayFocusAfterRoute = '[data-action=tray-zoom]';
+    location.hash = 'tray';
+    return;
+  }
+  if (mode === 'tray' && trayOpen) {
+    trayOpen = false;
+    render();
+    stage.querySelector('.tray-dock button')?.focus({preventScroll:true});
+  }
+});
+let lastVisibleTick = Date.now();
+document.querySelector('#reset-demo').addEventListener('click',() => {
+  lastVisibleTick = Date.now();
+  sequence = 299;
+  live.splice(0,live.length,...Array.from({length:300},(_,index) => makeSample(index)));
+  frozen = live.slice();
+  selected = 213;
+  traceProcess = null;
+  comparedProcess = null;
+  referenceSample = makeSample(207);
+  lensAnchor = null;
+  render();
+});
+function tick() {
+  if (document.hidden) return;
+  const now = Date.now();
+  const steps = Math.floor((now-lastVisibleTick) / 1000);
+  if (steps < 1) return;
+  lastVisibleTick += steps * 1000;
+  const previousStart = live[0].sequence;
+  sequence += steps;
+  const count = Math.min(steps,300);
+  live.splice(0,count);
+  for (let index = sequence-count+1; index <= sequence; index++) live.push(makeSample(index));
+  if (!frozen && peakSpecs.some(item => item.sequence >= previousStart && item.sequence < live[0].sequence)) {
+    const container = stage.querySelector('[data-peaks]');
+    if (container) {
+      const hadFocus = container.contains(document.activeElement);
+      container.innerHTML = peakControls(mode === 'events' ? 'events' : 'list');
+      if (hadFocus) (container.querySelector('button') || document.querySelector('.switch [aria-current]'))?.focus();
+    }
+  }
+  sync();
+}
+setInterval(tick,1000);
+document.addEventListener('visibilitychange',tick);
+render();
+</script>
+</body>
+</html>

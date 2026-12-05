@@ -1,0 +1,16 @@
+/bin/
+/run-*/
+/dist/
+/.local/
+/qa/
+*.exe
+*.pdb
+*.test
+*.out
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
