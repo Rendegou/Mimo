@@ -88,12 +88,48 @@ function metricCards(series){
 }
 mountIcons()
 setFace(face)
-let allEngines=false
+let gpuID='',gpuCards=[],gpuKey=''
+try{gpuID=localStorage.getItem('mimo.gpu')||''}catch{}
+const selectedCard=r=>r?.GPUs?.find(a=>a.ID===gpuID)
+const gpuMenu=$('#gpu-menu'),gpuCaption=$('.ticks span:nth-child(2)')
+const gpuButton=document.createElement('button')
+gpuButton.setAttribute('popovertarget','gpu-menu')
+gpuButton.id='gpu-picker'
+const cardLabel=a=>gpuCards.filter(b=>b.Name===a.Name).length>1?a.Name+' · '+(gpuCards.indexOf(a)+1):a.Name
+function syncCards(cards){
+  if(!cards?.length)return
+  gpuCards=cards
+  if(!selectedCard({GPUs:cards}))gpuID=cards.reduce((a,b)=>a.Percent>=b.Percent?a:b).ID
+  const key=cards.map(a=>a.ID+a.Name).join('|')+gpuID
+  if(key===gpuKey)return
+  gpuKey=key
+  gpuButton.textContent=cardLabel(selectedCard({GPUs:cards}))
+  gpuMenu.replaceChildren(...cards.map(a=>{
+    const b=document.createElement('button')
+    b.textContent=cardLabel(a)
+    b.setAttribute('aria-pressed',a.ID===gpuID)
+    b.onclick=()=>{
+      gpuMenu.hidePopover()
+      gpuID=a.ID
+      try{localStorage.setItem('mimo.gpu',gpuID)}catch{}
+      syncCards(gpuCards)
+      render()
+    }
+    return b
+  }))
+}
+gpuMenu.onbeforetoggle=e=>{
+  if(e.newState!=='open')return
+  const r=gpuButton.getBoundingClientRect()
+  gpuMenu.style.left=Math.max(8,Math.min(innerWidth-338,r.left+r.width/2-165))+'px'
+  gpuMenu.style.top=Math.max(6,Math.min(innerHeight-18-40*gpuCards.length,r.bottom+6))+'px'
+}
+window.addEventListener('resize',()=>gpuMenu.hidePopover())
 const getValue=(s,i=index)=>{
   const key=resources[i][2]
   if(key==='cpu') return percent(s.Host)
   const r=s.Resources
-  if(key==='GPUPercent'&&allEngines)return r?.GPUBusiest??null
+  if(key==='GPUPercent'&&gpuID)return selectedCard(r)?.Percent??null
   if(key==='memory') return r?.MemoryTotal?100*r.MemoryUsed/r.MemoryTotal:null
   return r?.[key]??null
 }
@@ -153,7 +189,11 @@ function detailNotice(s,root){
   return true
 }
 function ranking(s){
-  if(rank==='watch')return watched.map(t=>({...t,...s.Watch?.[watchKey(t)]}))
+  if(rank==='watch')return watched.map(t=>{
+    const v=s.Watch?.[watchKey(t)]
+    return {...t,...v,GPUProcess:v?.GPUs?.[gpuID]}
+  })
+  if(valueField==='GPUProcess')return selectedCard(s.Resources)?.Top??[]
   if(extraMetrics[valueField])return s.Resources?.[valueField+'Top']
   if(rank==='cpu' && s.Resources?.ProcessTop)return s.Resources.ProcessTop
   if(rank==='thread')return s.Resources?.ThreadTop
@@ -280,7 +320,7 @@ function showRows(s){
   const label=fieldLabels[orderBy]
   sortField.querySelector('span').textContent=orderBy===valueField?label:metric+' · '+label
   sortField.setAttribute('aria-label',tr('排序依据')+' · '+label)
-  sortField.title=valueField==='GPUProcess'?tr('各显卡中最忙的进程引擎'):detailMetric()?tr('按进程统计 TCP 和 UDP，包含本机通信'):tr('排序依据')
+  sortField.title=valueField==='GPUProcess'?gpuButton.textContent||'GPU':detailMetric()?tr('按进程统计 TCP 和 UDP，包含本机通信'):tr('排序依据')
   $('#rank-sort').classList.toggle('ascending',ascending)
   $('#rank-sort').title=label+' · '+tr(ascending?'从低到高':'从高到低')
   $('#rank-sort').setAttribute('aria-label',$('#rank-sort').title)
@@ -404,11 +444,13 @@ function readout(){
   bubble.textContent=clock(s)
   const gpu=index===1||index===7||index===8
   let context=gpu?r?.GPUName:index===2&&r?.MemoryTotal?gib(r.MemoryUsed)+' / '+gib(r.MemoryTotal):''
-  if(index===1&&allEngines)context=tr('全部显卡 · 最忙引擎')
+  if(index===1&&gpuCards.length)context=gpuButton.textContent
   if(index===9) context='CPU Package 0'
   if(index===10) context=tr('ACPI 最高热区')
   if(resources[index][3]==='B/s'||index>=7) context=(context?context+' · ':'')+tr('满刻度 ')+format(scale)
-  $('.ticks span:nth-child(2)').textContent=context||''
+  if(index===1&&gpuCards.length>1){
+    if(!gpuButton.isConnected)gpuCaption.replaceChildren(gpuButton)
+  }else gpuCaption.textContent=context||''
 }
 function render(){
   if(!frames.length)return
@@ -416,7 +458,7 @@ function render(){
   visible=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
   chosen=paused?Math.min(chosen,visible.length-1):visible.length-1
   hover=null
-  allEngines=index===1&&visible.some(f=>valid(f.Resources?.GPUBusiest))
+  syncCards(last.Resources?.GPUs??visible.findLast(f=>f.Resources?.GPUs?.length)?.Resources.GPUs)
   const series=visible.map(f=>getValue(f))
   const data=series.filter(valid)
   const maximum=Math.max(...data)
@@ -561,8 +603,7 @@ async function poll(){
     const targets=watched
     const params=new URLSearchParams({after})
     const detail=detailMetric()
-    if(detail)params.append('detail',detail)
-    if(index===1&&detail!=='GPUProcess'&&window.hostOS==='windows')params.append('detail','GPUProcess')
+    if(detail&&detail!=='GPUProcess')params.append('detail',detail)
     const res=await fetch('/api/samples?'+params,{signal:AbortSignal.timeout(4000),
       ...(targets.length?{method:'POST',body:JSON.stringify(targets)}:{})})
     if(!res.ok)throw Error()

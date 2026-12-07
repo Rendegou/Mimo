@@ -12,7 +12,13 @@ type ProcessMetric struct {
 	Value   float64
 }
 
+type GPUReading struct {
+	ID, Name string
+	Percent  float64
+	Top      []ProcessMetric
+}
 type ResourceSample struct {
+	GPUs                                   []GPUReading    `json:",omitempty"`
 	GPUBusiest                             *float64        `json:",omitempty"`
 	GPUProcessTop, DownloadTop, UploadTop  []ProcessMetric `json:",omitempty"`
 	GPUState, NetworkState                 string          `json:",omitempty"`
@@ -73,7 +79,8 @@ type WatchTarget struct {
 	Created uint64 `json:",string"`
 }
 type WatchValue struct {
-	GPUProcess, Download, Upload *float64 `json:",omitempty"`
+	GPUs                         map[string]float64 `json:",omitempty"`
+	GPUProcess, Download, Upload *float64           `json:",omitempty"`
 	ThreadCount                  *uint32
 	IORead, IOWrite              *float64
 	Bytes                        *uint64

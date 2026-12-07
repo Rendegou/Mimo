@@ -20,7 +20,15 @@ func TestLocalCost(t *testing.T) {
 		windows.GetProcessTimes(windows.CurrentProcess(), &a, &b, &k, &u)
 		return k.Nanoseconds() + u.Nanoseconds()
 	}
-	for _, key := range []string{"", "GPUProcess", "Download", ""} {
+	for _, key := range []string{"baseline", "continuous GPU", "Download"} {
+		if key == "baseline" {
+			r.pdh.close()
+			r.pdh.open(false)
+		} else if key == "continuous GPU" {
+			r.pdh.close()
+			r.pdh.open(true)
+			r.detail.adapters = r.pdh.adapters
+		}
 		for i := -2; i < 0; i++ {
 			r.RequestDetail(key)
 			r.Capture()
@@ -35,7 +43,7 @@ func TestLocalCost(t *testing.T) {
 			s := r.Capture()
 			us += s.CaptureUS
 			if i == 9 {
-				t.Logf("mode=%s %s %s top=%v", key, s.GPUState, s.NetworkState, s.GPUProcessTop[:min(2, len(s.GPUProcessTop))])
+				t.Logf("mode=%s %s %s cards=%d", key, s.GPUState, s.NetworkState, len(s.GPUs))
 			}
 			time.Sleep(time.Second)
 		}

@@ -19,11 +19,12 @@ var (
 )
 
 type resourceCounters struct {
-	byPID   map[uint32]float64
-	query   uintptr
-	handles [7]uintptr
-	buffer  []byte
-	ready   bool
+	names    map[string]string
+	adapters map[string]*adapterCounter
+	query    uintptr
+	handles  [7]uintptr
+	buffer   []byte
+	ready    bool
 }
 
 func (c *resourceCounters) open(includeGPU bool) {
@@ -41,6 +42,8 @@ func (c *resourceCounters) open(includeGPU bool) {
 	if includeGPU {
 		paths = append(paths, `\GPU Engine(*)\Utilization Percentage`)
 	}
+	c.names = adapterNames()
+	c.adapters = make(map[string]*adapterCounter)
 	for i, path := range paths {
 		name, _ := syscall.UTF16PtrFromString(path)
 		addCounter.Call(c.query, uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&c.handles[i])))
@@ -48,14 +51,6 @@ func (c *resourceCounters) open(includeGPU bool) {
 	c.buffer = make([]byte, 4096)
 }
 
-func (c *resourceCounters) openGPU() {
-	if code, _, _ := openQuery.Call(0, 0, uintptr(unsafe.Pointer(&c.query))); code != 0 {
-		return
-	}
-	path, _ := syscall.UTF16PtrFromString(`\GPU Engine(*)\Utilization Percentage`)
-	addCounter.Call(c.query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&c.handles[6])))
-	c.buffer = make([]byte, 64<<10)
-}
 func (c *resourceCounters) close() {
 	if c.query != 0 {
 		closeQuery.Call(c.query)
@@ -91,9 +86,14 @@ func (c *resourceCounters) value(index int) *float64 {
 		items := unsafe.Slice((*counterValue)(unsafe.Pointer(&c.buffer[0])), int(count))
 		var result float64
 		valid := false
+		discover := gpu && len(c.adapters) == 0
 		var engines map[string]float64
 		if gpu {
 			engines = make(map[string]float64)
+			for _, a := range c.adapters {
+				a.usage = 0
+				clear(a.processes)
+			}
 		}
 		for _, item := range items {
 			if item.Status > 1 || item.Value < 0 {
@@ -101,7 +101,7 @@ func (c *resourceCounters) value(index int) *float64 {
 			}
 			if gpu {
 				// Idle engines dominate on multi-adapter systems. Avoid decoding them.
-				if item.Value == 0 {
+				if item.Value == 0 && !discover {
 					valid = true
 					continue
 				}
@@ -114,13 +114,12 @@ func (c *resourceCounters) value(index int) *float64 {
 				if !ok {
 					continue
 				}
-				if c.byPID != nil && strings.HasPrefix(prefix, "pid_") {
-					if id, err := strconv.ParseUint(prefix[4:], 10, 32); err == nil {
-						pid := uint32(id)
-						c.byPID[pid] = min(100, max(c.byPID[pid], item.Value))
-					}
+				var pid uint64
+				if strings.HasPrefix(prefix, "pid_") {
+					pid, _ = strconv.ParseUint(prefix[4:], 10, 32)
 				}
 				engines[engine] += item.Value
+				c.recordEngine(engine, uint32(pid), item.Value, engines[engine])
 				result = min(100, max(result, engines[engine]))
 			} else if index == 5 {
 				// ACPI exposes multiple zones in tenths of a kelvin.

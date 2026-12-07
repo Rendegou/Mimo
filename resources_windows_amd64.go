@@ -42,7 +42,8 @@ type ResourceSampler struct {
 func NewResourceSampler() *ResourceSampler {
 	r := &ResourceSampler{prev: make(map[threadKey]uint64, 8192), next: make(map[threadKey]uint64, 8192)}
 	r.gpu.open()
-	r.pdh.open(r.gpu.device == 0)
+	r.pdh.open(true)
+	r.detail.adapters = r.pdh.adapters
 	return r
 }
 

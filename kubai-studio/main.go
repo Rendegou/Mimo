@@ -38,6 +38,8 @@ func main() {
 	mux := http.NewServeMux()
 	registerLanguage(mux)
 	registerStartup(mux)
+	closeMCP := registerMCP(mux, d)
+	defer closeMCP()
 	registerIcons(mux)
 	mux.HandleFunc("GET /api/threads", func(w http.ResponseWriter, r *http.Request) {
 		snapshot, ok := d.CurrentThreads()

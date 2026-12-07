@@ -79,10 +79,47 @@ startupButton.onclick=()=>syncStartup(startupButton.getAttribute('aria-checked')
 $('#open-settings').onclick=()=>{
   settings.showModal()
   syncStartup()
+  syncMCP()
 }
 $('#settings-close').onclick=()=>settings.close()
 settings.onclick=e=>{
   if(e.target!==settings)return
   const r=settings.getBoundingClientRect()
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)settings.close()
+}
+const mcpSwitch=$('#mcp'),mcpInfo=$('#mcp-info'),copyMCP=$('#mcp-copy')
+async function syncMCP(action){
+  mcpSwitch.disabled=true
+  settingsMessage('')
+  try{
+    const res=await fetch('/api/mcp',action===undefined?{cache:'no-store'}:{method:'POST',headers:{'X-Mimo-MCP':action}})
+    if(!res.ok)throw Error()
+    const {enabled,failed}=await res.json()
+    mcpSwitch.setAttribute('aria-checked',enabled)
+    mcpInfo.hidden=!enabled
+    mcpInfo.querySelector('small').textContent='127.0.0.1:18762/mcp'
+    copyMCP.textContent=tr('复制配置')
+    if(failed)throw Error()
+  }catch{settingsMessage('MCP 不可用，请检查端口 18762 和配置目录')}
+  finally{mcpSwitch.disabled=false}
+}
+mcpSwitch.onclick=()=>syncMCP(String(mcpSwitch.getAttribute('aria-checked')!=='true'))
+copyMCP.onclick=async()=>{
+  try{
+    const res=await fetch('/api/mcp',{method:'POST',headers:{'X-Mimo-MCP':'copy'}})
+    if(!res.ok)throw Error()
+    const config=JSON.stringify(await res.json(),null,2)
+    try{await navigator.clipboard.writeText(config)}
+    catch{
+      const tmp=document.createElement('textarea')
+      tmp.value=config
+      settings.append(tmp)
+      tmp.select()
+      const ok=document.execCommand('copy')
+      tmp.remove()
+      if(!ok)throw Error()
+    }
+    copyMCP.textContent=tr('已复制')
+    setTimeout(()=>copyMCP.textContent=tr('复制配置'),1800)
+  }catch{settingsMessage('复制失败，请重试')}
 }

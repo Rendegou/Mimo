@@ -166,5 +166,11 @@
   "返回实时": "Resume live monitoring",
   "各显卡中最忙的进程引擎": "Busiest engine per process across all GPUs",
   "按进程统计 TCP 和 UDP，包含本机通信": "TCP and UDP per process, including loopback",
-  "全部显卡 · 最忙引擎": "All GPUs · Busiest engine"
+  "全部显卡 · 最忙引擎": "All GPUs · Busiest engine",
+  "MCP · AI 接入": "MCP · AI access",
+  "仅本机只读，可查看资源和进程名": "Local, read-only access to metrics and process names",
+  "复制配置": "Copy config",
+  "已复制": "Copied",
+  "复制失败，请重试": "Copy failed. Try again.",
+  "MCP 不可用，请检查端口 18762 和配置目录": "MCP unavailable. Check port 18762 and the configuration folder."
 }

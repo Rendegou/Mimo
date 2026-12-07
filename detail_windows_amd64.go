@@ -2,6 +2,8 @@ package monitor
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -11,22 +13,19 @@ import (
 const detailTTL = 5 * time.Second
 
 type processDetail struct {
-	gpuUntil, netUntil, lastNet time.Time
-	gpu                         resourceCounters
-	engines                     map[uint32]float64
-	trace                       networkTrace
-	traffic                     map[uint32]traffic
-	elapsed                     float64
-	netFailure                  string
-	gpuValid, netValid          bool
+	netUntil, lastNet  time.Time
+	adapters           map[string]*adapterCounter
+	trace              networkTrace
+	traffic            map[uint32]traffic
+	elapsed            float64
+	netFailure         string
+	gpuValid, netValid bool
 }
 
-func (d *processDetail) close() { d.gpu.close(); d.trace.stop() }
+func (d *processDetail) close() { d.trace.stop() }
 func (r *ResourceSampler) RequestDetail(metric string) {
 	until := time.Now().Add(detailTTL)
 	switch metric {
-	case "GPUProcess":
-		r.detail.gpuUntil = until
 	case "Download", "Upload":
 		r.detail.netUntil = until
 	}
@@ -35,24 +34,6 @@ func (r *ResourceSampler) prepareDetail(now time.Time) {
 	d := &r.detail
 	d.gpuValid = false
 	d.netValid = false
-	if now.Before(d.gpuUntil) {
-		if d.engines == nil {
-			d.engines = make(map[uint32]float64)
-		}
-		clear(d.engines)
-		if r.pdh.handles[6] != 0 {
-			r.pdh.byPID = d.engines
-		} else {
-			if d.gpu.query == 0 {
-				d.gpu.openGPU()
-			}
-			d.gpu.byPID = d.engines
-		}
-	} else {
-		r.pdh.byPID = nil
-		d.gpu.close()
-		d.engines = nil
-	}
 	if !now.Before(d.netUntil) {
 		d.trace.stop()
 		d.traffic = nil
@@ -63,28 +44,35 @@ func (r *ResourceSampler) prepareDetail(now time.Time) {
 
 func (r *ResourceSampler) collectDetail(s *ResourceSample, now time.Time) {
 	d := &r.detail
-	if now.Before(d.gpuUntil) {
-		current := s.GPUPercent
-		s.GPUState = "unavailable"
-		if r.pdh.handles[6] == 0 {
-			var engine ResourceSample
-			ready := d.gpu.ready
-			d.gpu.read(&engine)
-			current = engine.GPUPercent
-			if !ready && d.gpu.handles[6] != 0 {
-				s.GPUState = "warming"
-			}
-		}
-		if current != nil && r.threadTotal > 0 {
-			s.GPUBusiest = current
-			s.GPUState = "ready"
-			d.gpuValid = true
-			for pid, v := range d.engines {
+	s.GPUState = "unavailable"
+	if r.pdh.handles[6] != 0 && !r.pdh.ready {
+		s.GPUState = "warming"
+	}
+	if s.GPUPercent != nil && r.threadTotal > 0 && len(d.adapters) > 0 {
+		d.gpuValid = true
+		s.GPUState = "ready"
+		s.GPUBusiest = s.GPUPercent
+		for id, a := range d.adapters {
+			card := GPUReading{ID: id, Name: a.name, Percent: a.usage}
+			for pid, v := range a.processes {
 				if p, ok := r.processes[pid]; ok && p.delta >= 0 {
-					s.GPUProcessTop = addMetric(s.GPUProcessTop, pid, p, v)
+					card.Top = addMetric(card.Top, pid, p, v)
 				}
 			}
+			s.GPUs = append(s.GPUs, card)
 		}
+		slices.SortFunc(s.GPUs, func(a, b GPUReading) int {
+			if a.Name != b.Name {
+				if a.Name == r.gpu.name {
+					return -1
+				}
+				if b.Name == r.gpu.name {
+					return 1
+				}
+			}
+			return strings.Compare(a.ID, b.ID)
+		})
+		s.GPUProcessTop = s.GPUs[0].Top
 	}
 	if !now.Before(d.netUntil) {
 		return
@@ -136,11 +124,12 @@ func (d *processDetail) watch(v *WatchValue, pid uint32, p processReading) {
 		return
 	}
 	if d.gpuValid {
-		if v.GPUProcess == nil {
-			v.GPUProcess = new(float64)
+		if v.GPUs == nil {
+			v.GPUs = make(map[string]float64, len(d.adapters))
 		}
-		// An application group reports its busiest process, not a sum of engines.
-		*v.GPUProcess = max(*v.GPUProcess, d.engines[pid])
+		for id, a := range d.adapters {
+			v.GPUs[id] = max(v.GPUs[id], a.processes[pid])
+		}
 	}
 	if d.netValid {
 		t, ok := d.traffic[pid]

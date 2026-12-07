@@ -124,6 +124,7 @@
   <div id="picks"></div>
   <div class="actions"><span id="selection-count"></span><button id="clear-picks">清空</button><button id="apply-picks">完成</button></div>
 </dialog>
+<div id="gpu-menu" popover></div>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="settings-heading"><h2 id="settings-title">设置</h2><button id="settings-close" aria-label="关闭" autofocus><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button></div>
   <section>
@@ -140,6 +141,11 @@
     <div><h3 id="startup-title">开机自启动</h3><small id="startup-help">登录系统后自动启动 Mimo</small></div>
     <button id="startup" role="switch" aria-checked="false" aria-labelledby="startup-title" aria-describedby="startup-help" disabled></button>
   </section>
+  <section class="setting-line startup">
+    <div><h3 id="mcp-title">MCP · AI 接入</h3><small id="mcp-help">仅本机只读，可查看资源和进程名</small></div>
+    <button id="mcp" role="switch" aria-checked="false" aria-labelledby="mcp-title" aria-describedby="mcp-help" disabled></button>
+  </section>
+  <div id="mcp-info" hidden><small></small><button id="mcp-copy">复制配置</button></div>
   <div id="settings-error" role="status" hidden></div>
 </dialog>
 </body>
