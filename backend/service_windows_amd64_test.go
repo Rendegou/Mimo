@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 func TestWatchCoalescingAndRecovery(t *testing.T) {

@@ -1,10 +1,10 @@
 package main
 
 import (
+	monitor "github.com/Rendegou/Mimo"
+	"github.com/Rendegou/Mimo/backend"
 	"net/http"
 	"sync/atomic"
-	monitor "threadsmonitor"
-	"threadsmonitor/backend"
 )
 
 func init() {

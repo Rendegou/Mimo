@@ -29,14 +29,14 @@ func startup(exe string, change *bool) (bool, error) {
 func loginFile(platform, dir, exe string, change *bool) (bool, error) {
 	var file, content string
 	if platform == "darwin" {
-		file = filepath.Join(dir, "LaunchAgents", "io.github.rendegou.threadsmonitor.plist")
+		file = filepath.Join(dir, "LaunchAgents", "io.github.rendegou.mimo.plist")
 		var path bytes.Buffer
 		if err := xml.EscapeText(&path, []byte(exe)); err != nil {
 			return false, err
 		}
-		content = xml.Header + `<plist version="1.0"><dict><key>Label</key><string>io.github.rendegou.threadsmonitor</string><key>ProgramArguments</key><array><string>` + path.String() + `</string></array><key>RunAtLoad</key><true/></dict></plist>`
+		content = xml.Header + `<plist version="1.0"><dict><key>Label</key><string>io.github.rendegou.mimo</string><key>ProgramArguments</key><array><string>` + path.String() + `</string></array><key>RunAtLoad</key><true/></dict></plist>`
 	} else {
-		file = filepath.Join(dir, "autostart", "io.github.rendegou.threadsmonitor.desktop")
+		file = filepath.Join(dir, "autostart", "io.github.rendegou.mimo.desktop")
 		if strings.ContainsAny(exe, "\r\n") {
 			return false, os.ErrInvalid
 		}
@@ -44,8 +44,27 @@ func loginFile(platform, dir, exe string, change *bool) (bool, error) {
 		content = "[Desktop Entry]\nType=Application\nName=Mimo\nExec=\"" + escaped + "\"\n"
 	}
 	data, err := os.ReadFile(file)
+	legacyContent := strings.Replace(content, "<string>io.github.rendegou.mimo</string>", "<string>io.github.rendegou.threadsmonitor</string>", 1)
+	// Only migrate a login item generated for this exact executable.
+	if errors.Is(err, os.ErrNotExist) {
+		legacy := filepath.Join(filepath.Dir(file), "io.github.rendegou.threadsmonitor"+filepath.Ext(file))
+		old, readErr := os.ReadFile(legacy)
+		if readErr == nil && string(old) == legacyContent {
+			if err = os.Rename(legacy, file); err != nil {
+				return false, err
+			}
+			data = old
+		}
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
+	}
+	if platform == "darwin" && string(data) == legacyContent {
+		if change != nil && !*change {
+			return false, os.Remove(file)
+		}
+		enable := true
+		change = &enable
 	}
 	enabled := string(data) == content
 	if change == nil || enabled == *change {

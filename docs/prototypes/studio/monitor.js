@@ -45,7 +45,7 @@ function download() {
   const rows=[['时间','CPU %','进程数','线程数',...apps.map(a=>a[0]+' %')],...samples.map(s=>[time(s.t),s.cpu.toFixed(2),s.processes,s.threads,...s.values.map(v=>v.toFixed(2))])]
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
-  a.download='ThreadsMonitor-demo-'+end+'.csv'
+  a.download='Mimo-demo-'+end+'.csv'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }

@@ -4,11 +4,13 @@ const tree=$('.thread-scroll')
 const watchTab=$('[data-rank=watch]')
 const watchKey=t=>JSON.stringify([t.Name,t.PID,t.TID,t.Created])
 const watchLabel=t=>t.TID?'TID '+t.TID:t.PID?'PID '+t.PID:t.Name
-const storageKey='threadsmonitor.watch.v1'
+const storageKey='mimo.watch.v1'
 let watched=[]
 try{
-  const saved=JSON.parse(localStorage.getItem(storageKey))
+  const current=localStorage.getItem(storageKey)
+  const saved=JSON.parse(current??localStorage.getItem('threadsmonitor.watch.v1'))
   if(Array.isArray(saved))watched=saved.filter(t=>typeof t?.Name==='string' && /^\d+$/.test(t.Created)).slice(0,128)
+  if(current===null&&Array.isArray(saved))localStorage.setItem(storageKey,JSON.stringify(watched))
 }catch{}
 // Only app-level subscriptions follow the executable rename. Never retarget an instance.
 if(window.hostOS==='windows' && watched.some(t=>!t.PID && /^threadsmonitor\.exe$/i.test(t.Name))){

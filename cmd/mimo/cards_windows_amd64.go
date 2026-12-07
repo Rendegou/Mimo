@@ -5,7 +5,7 @@ import (
 	"math"
 	"unsafe"
 
-	"threadsmonitor/backend"
+	"github.com/Rendegou/Mimo/backend"
 )
 
 type statusCard struct {

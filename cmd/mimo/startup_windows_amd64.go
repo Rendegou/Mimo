@@ -12,7 +12,8 @@ func startup(exe string, change *bool) (bool, error) {
 	return runEntry(`Software\Microsoft\Windows\CurrentVersion\Run`, exe, change)
 }
 func runEntry(path, exe string, change *bool) (bool, error) {
-	command := `"` + exe + `"`
+	legacy := `"` + exe + `"`
+	command := legacy + " -background"
 	var key registry.Key
 	var err error
 	if change != nil && *change {
@@ -39,12 +40,18 @@ func runEntry(path, exe string, change *bool) (bool, error) {
 	if err != nil && !errors.Is(err, registry.ErrNotExist) {
 		return false, err
 	}
-	enabled := strings.EqualFold(current, command)
-	if change == nil || enabled == *change {
+	old := strings.EqualFold(current, legacy)
+	enabled := strings.EqualFold(current, command) || old
+	if old && change == nil {
+		// Upgrade only our exact executable, never create a new login item here.
+		on := true
+		return runEntry(path, exe, &on)
+	}
+	if change == nil || (!old && enabled == *change) {
 		return enabled, nil
 	}
 	if *change {
-		if current != "" && !strings.HasSuffix(strings.ToLower(current), `\mimo.exe"`) {
+		if current != "" && !old && !strings.HasSuffix(strings.ToLower(strings.TrimSuffix(current, " -background")), `\mimo.exe"`) {
 			return false, fmt.Errorf("startup name occupied")
 		}
 		err = key.SetStringValue(name, command)

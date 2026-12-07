@@ -9,8 +9,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/Rendegou/Mimo/backend"
 	"github.com/wailsapp/wails/v3/pkg/w32"
-	"threadsmonitor/backend"
 )
 
 var (
@@ -80,7 +80,7 @@ func runTray(ctx context.Context, d *backend.Dashboard, open func()) error {
 	user.NewProc("SetThreadDpiAwarenessContext").Call(^uintptr(3))
 	t := &trayPanel{dashboard: d, open: open, hot: -1}
 	t.taskbarCreated, _, _ = user.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
-	cls := windowClass{Name: wide("ThreadsMonitor.StatusDeck"), Proc: syscall.NewCallback(t.windowProc)}
+	cls := windowClass{Name: wide("Mimo.StatusDeck"), Proc: syscall.NewCallback(t.windowProc)}
 	cls.Instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
 	cls.Cursor, _, _ = user.NewProc("LoadCursorW").Call(0, 32649)
 	if atom, _, err := user.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&cls))); atom == 0 {

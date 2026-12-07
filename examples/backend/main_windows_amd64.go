@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"threadsmonitor/backend"
+	"github.com/Rendegou/Mimo/backend"
 )
 
 func main() {

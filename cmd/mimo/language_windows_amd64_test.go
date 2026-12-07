@@ -11,7 +11,7 @@ func TestLanguagePreference(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("APPDATA", dir)
 	loadLanguage()
-	if filepath.Dir(languageFile) != filepath.Join(dir, "ThreadsMonitor") {
+	if filepath.Dir(languageFile) != filepath.Join(dir, "Mimo") {
 		t.Fatal("unexpected settings path")
 	}
 	mux := http.NewServeMux()

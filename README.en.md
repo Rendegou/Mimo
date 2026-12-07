@@ -4,7 +4,7 @@
 <p align="center">Your computer just stuttered. Which process was busy?</p>
 <p align="center"><a href="#get-started">Get started</a> · <a href="#replay-a-spike">Replay a spike</a> · <a href="#local-mcp-access">MCP</a> · <a href="#build-from-source">Build from source</a></p>
 
-[![Desktop builds](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml)
+[![Desktop builds](https://github.com/Rendegou/Mimo/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Rendegou/Mimo/actions/workflows/release.yml)
 
 Mimo samples system activity once a second and keeps five minutes of charts and rankings in memory. Click a spike to see which processes and threads were busy at that second, even after usage has dropped.
 
@@ -20,7 +20,7 @@ Click Mimo in the notification area, then scroll or use the arrow keys to browse
 
 ## Get started
 
-Check [Releases](https://github.com/Rendegou/threadsmonitor/releases) first. If no release is available, sign in to GitHub, open a successful [Desktop Release run](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml) and download your platform's package under **Artifacts**. Extract the archive. Test builds expire, so you can also [build from source](#build-from-source).
+Check [Releases](https://github.com/Rendegou/Mimo/releases) first. If no release is available, sign in to GitHub, open a successful [Desktop Release run](https://github.com/Rendegou/Mimo/actions/workflows/release.yml) and download your platform's package under **Artifacts**. Extract the archive. Test builds expire, so you can also [build from source](#build-from-source).
 
 | Platform | Artifact | Launch |
 | --- | --- | --- |
@@ -28,7 +28,9 @@ Check [Releases](https://github.com/Rendegou/threadsmonitor/releases) first. If 
 | macOS Apple Silicon / Intel | `Mimo-darwin-arm64` / `Mimo-darwin-amd64` | Extract the inner ZIP and open `Mimo.app`. Ad hoc signed, without Apple notarization. |
 | Linux x64 | `Mimo-linux-amd64` | Extract the tar.gz and run `./Mimo` in a desktop session. Requires GTK 4 and WebKitGTK 6.0. |
 
-**On Windows**, look in the notification area, including hidden icons. Closing the window keeps sampling active. Right-click the tray icon to quit. On macOS and Linux the dashboard opens directly and closing it quits Mimo.
+**On Windows**, double-clicking `Mimo.exe` opens the dashboard. Closing the window keeps sampling active in the tray. Launch again to restore the same process and history. Right-click the tray icon to quit. Launch at login is off by default. When enabled it starts quietly in the tray, as does `Mimo.exe -background`. On macOS and Linux the dashboard opens directly and closing it quits Mimo.
+
+**Upgrading from ThreadsMonitor**. Quit the old version from the tray first. Mimo migrates the legacy preferences, GPU selection and MCP key on first launch. On Windows, WebView data moves to `%APPDATA%\Mimo\WebView`, preserving the watch list. An existing Mimo configuration takes precedence. On first run, Mimo updates its previous Windows login entry to use background mode.
 
 **Update or remove** the portable Windows app by quitting and replacing or deleting the EXE. Disable launch at login before moving it, then enable it again at the new location. Before removing Mimo, switch off launch at login and MCP if enabled. Preferences, WebView cache and watch lists may remain in your user profile.
 
@@ -66,7 +68,7 @@ Use Mbps to compare broadband plans and MB/s for file transfers. For example, 10
 
 ## Local MCP access
 
-Enable MCP in Settings and select **Copy configuration**. Use a local client that supports Streamable HTTP and custom Authorization headers at `http://127.0.0.1:18762/mcp`. The configuration contains a secret. Keep it out of chats and repositories. MCP starts disabled. Once enabled, the key persists under `ThreadsMonitor/mcp.key` in your user configuration directory. Turning MCP off stops the listener and deletes the key. Copy a fresh configuration when re-enabling it.
+Enable MCP in Settings and select **Copy configuration**. Use a local client that supports Streamable HTTP and custom Authorization headers at `http://127.0.0.1:18762/mcp`. The configuration contains a secret. Keep it out of chats and repositories. MCP starts disabled. Once enabled, the key persists under `Mimo/mcp.key` in your user configuration directory. Turning MCP off stops the listener and deletes the key. Copy a fresh configuration when re-enabling it.
 
 - `mimo_snapshot` returns the latest sample and process and thread rankings.
 - `mimo_peak` returns a peak frame. Choose `cpu`, `gpu`, `memory`, `download` or `upload` for `metric`. Optional `seconds` ranges from 1 to 300 and defaults to 300. Pass an adapter ID from the snapshot as `gpu` to select a GPU.
@@ -98,7 +100,7 @@ Pushes to main, pull requests targeting main and manual workflow runs check and 
 - [Desktop](cmd/mimo) and [dashboard](cmd/mimo/web) contain the window, tray, settings, MCP and embedded UI.
 - [Sampling core](internal/monitor) and [backend](backend) cover counters, history, attribution and subscriptions.
 - [Documentation](docs/README.md) and [measurements](docs/measurement.md) cover CLI tools, benchmarks and prototypes.
-- [Contributing](CONTRIBUTING.md) and [issue forms](https://github.com/Rendegou/threadsmonitor/issues/new/choose) cover validation and bug reports.
+- [Contributing](CONTRIBUTING.md) and [issue forms](https://github.com/Rendegou/Mimo/issues/new/choose) cover validation and bug reports.
 
 ## Contributors
 

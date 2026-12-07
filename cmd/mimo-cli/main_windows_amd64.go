@@ -1,4 +1,4 @@
-// Command threadsmonitor runs the headless sampler. Only explicit measurement
+// Command mimo-cli runs the headless sampler. Only explicit measurement
 // runs write aggregate diagnostics. Process names stay in the in-memory ring.
 package main
 
@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"time"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 func main() {

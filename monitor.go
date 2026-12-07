@@ -1,9 +1,8 @@
 // Package monitor exposes Mimo's bounded history and monitoring data types.
-// Platform collectors are kept in internal/monitor so existing callers can
-// continue to import "threadsmonitor".
+// Platform collectors are kept in internal/monitor.
 package monitor
 
-import core "threadsmonitor/internal/monitor"
+import core "github.com/Rendegou/Mimo/internal/monitor"
 
 const (
 	HistorySize          = core.HistorySize

@@ -8,8 +8,8 @@
 
 ```powershell
 New-Item -ItemType Directory -Force .\bin | Out-Null
-go build -trimpath -ldflags '-s -w' -o .\bin\ ./cmd/threadsmonitor ./cmd/verifycoverage
-.\bin\threadsmonitor.exe -duration 15s -show
+go build -trimpath -ldflags '-s -w' -o .\bin\ ./cmd/mimo-cli ./cmd/verifycoverage
+.\bin\mimo-cli.exe -duration 15s -show
 ```
 
 省略 `-duration` 会持续运行，按 Ctrl+C 停止。`-show` 会在退出前打印最近五分钟的最高值和该时刻的进程榜。默认只保留内存历史。两次采样之间启动又退出的进程可能漏过，首次采样用于建立基线。
@@ -37,7 +37,7 @@ go run ./examples/backend
 ```powershell
 New-Item -ItemType Directory -Force .\.local\runs | Out-Null
 $run = Join-Path $PWD ('.local/runs/run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-.\bin\threadsmonitor.exe -duration 30m -measure $run -verify .\bin\verifycoverage.exe
+.\bin\mimo-cli.exe -duration 30m -measure $run -verify .\bin\verifycoverage.exe
 .\scripts\Summarize-Run.ps1 -Directory $run
 ```
 

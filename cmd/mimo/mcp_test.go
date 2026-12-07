@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	monitor "threadsmonitor"
-	"threadsmonitor/backend"
+	monitor "github.com/Rendegou/Mimo"
+	"github.com/Rendegou/Mimo/backend"
 )
 
 type testFrames []backend.ResourceFrame

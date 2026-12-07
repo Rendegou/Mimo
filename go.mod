@@ -1,4 +1,4 @@
-module threadsmonitor
+module github.com/Rendegou/Mimo
 
 go 1.26.0
 

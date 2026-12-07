@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"time"
 
-	monitor "threadsmonitor"
-	"threadsmonitor/backend"
-	"threadsmonitor/cmd/mimo/web"
+	monitor "github.com/Rendegou/Mimo"
+	"github.com/Rendegou/Mimo/backend"
+	"github.com/Rendegou/Mimo/cmd/mimo/web"
 )
 
 var assets = web.Assets
@@ -27,6 +27,7 @@ var registerRelay func(*http.ServeMux, *backend.Dashboard)
 func main() {
 	helper := flag.String("network-helper", "", "internal network sampler")
 	port := flag.Uint("port", 0, "optional loopback preview port")
+	background := flag.Bool("background", false, "start in the Windows notification area")
 	flag.Parse()
 	if *helper != "" {
 		if networkHelper != nil {
@@ -34,6 +35,14 @@ func main() {
 		}
 		return
 	}
+	launch, err := claimLaunch(*background, *port)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if launch == nil {
+		return
+	}
+	defer launch.close()
 	loadLanguage()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -127,7 +136,7 @@ func main() {
 		}()
 		defer server.Close()
 	}
-	if err := desktop(ctx, stop, d, mux); err != nil {
+	if err := desktop(ctx, stop, d, mux, launch); err != nil {
 		log.Print(err)
 	}
 }

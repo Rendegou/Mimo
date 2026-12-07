@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 var sessions atomic.Uint64

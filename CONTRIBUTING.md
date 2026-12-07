@@ -1,6 +1,6 @@
 # 参与 Mimo 开发
 
-先看[项目导航](docs/README.md)。仓库和 Go 模块沿用 ThreadsMonitor 名称，桌面产品名为 Mimo。外部 Go 代码可继续导入 `threadsmonitor` 和 `threadsmonitor/backend`。
+先看[项目导航](docs/README.md)。仓库和桌面应用均名为 Mimo。Go 模块为 `github.com/Rendegou/Mimo`，旧项目请将 `threadsmonitor` 和 `threadsmonitor/backend` 分别替换为 `github.com/Rendegou/Mimo` 和 `github.com/Rendegou/Mimo/backend`。
 
 ## 本地验证
 

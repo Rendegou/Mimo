@@ -4,7 +4,7 @@
 <p align="center">刚才电脑卡了一下，哪个进程在忙？</p>
 <p align="center"><a href="#下载与启动">下载与启动</a> · <a href="#回看一次卡顿">回看一次卡顿</a> · <a href="#本机-mcp-接入">AI 接入</a> · <a href="#从源码构建">从源码构建</a></p>
 
-[![跨平台构建](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml)
+[![跨平台构建](https://github.com/Rendegou/Mimo/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Rendegou/Mimo/actions/workflows/release.yml)
 
 Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内存里保留最近五分钟的曲线和排行榜。即使负载已经回落，你仍可以点回峰值，查看当时占用最高的进程和线程。
 
@@ -20,7 +20,7 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 
 ## 下载与启动
 
-优先查看 [Releases](https://github.com/Rendegou/threadsmonitor/releases)。如果尚无发布版本，登录 GitHub，打开 [Desktop Release](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml)，选择一次成功的运行，从页面底部 **Artifacts** 下载对应平台的测试包并解压。测试包有保留期限，也可[从源码构建](#从源码构建)。
+优先查看 [Releases](https://github.com/Rendegou/Mimo/releases)。如果尚无发布版本，登录 GitHub，打开 [Desktop Release](https://github.com/Rendegou/Mimo/actions/workflows/release.yml)，选择一次成功的运行，从页面底部 **Artifacts** 下载对应平台的测试包并解压。测试包有保留期限，也可[从源码构建](#从源码构建)。
 
 | 平台 | 测试包 | 启动方式 |
 | --- | --- | --- |
@@ -28,7 +28,9 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 | macOS Apple Silicon / Intel | `Mimo-darwin-arm64` / `Mimo-darwin-amd64` | 解压内层 ZIP，打开 `Mimo.app`。目前仅临时签名，未经 Apple 公证 |
 | Linux x64 | `Mimo-linux-amd64` | 解开 tar.gz，在图形会话运行 `./Mimo`。需要 GTK 4 和 WebKitGTK 6.0 |
 
-**Windows 首次启动** 后看右下角通知区域，包括折叠的图标。关掉主窗口后继续采样，右键托盘图标选择退出才会停止。macOS 和 Linux 直接打开仪表盘，关窗退出。
+**Windows** 双击 `Mimo.exe` 直接打开仪表盘。关窗后继续在托盘采样，再次双击会唤起原进程并保留历史。右键托盘图标选择「退出监控」才会停止。登录自启动默认关闭，启用后登录时只显示托盘图标。也可以手动运行 `Mimo.exe -background` 静默启动。macOS 和 Linux 直接打开仪表盘，关窗退出。
+
+**旧版升级** 请先从托盘退出旧版，再运行新版。首次启动会迁移旧版 ThreadsMonitor 配置，保留语言、单位、显卡选择和 MCP 密钥。Windows 的 WebView 数据保存在 `%APPDATA%\Mimo\WebView`，原有关注列表会继续使用。若新旧配置目录同时存在，优先使用新版配置。旧登录项在新版首次运行后更新为静默启动。
 
 **更新与移除**　Windows 版免安装。退出后替换 EXE 即可更新。删除前如已开启自启动或 MCP，请先在设置中关闭，再退出并删除 EXE。语言与单位偏好、WebView 缓存和关注列表可留在当前用户目录。移动 EXE 前请关闭自启动，在新位置重新开启。
 
@@ -66,7 +68,7 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 
 ## 本机 MCP 接入
 
-在设置中打开「MCP · AI 接入」，点击「复制配置」，把配置交给支持 Streamable HTTP 和自定义 Authorization 请求头的本机客户端。地址为 `http://127.0.0.1:18762/mcp`。配置含访问密钥，请勿发到聊天或提交仓库。首次默认关闭。开启后密钥保存在当前用户配置目录的 `ThreadsMonitor/mcp.key`，重启后沿用。关闭会停止监听并删除密钥，再开启需重新复制配置。
+在设置中打开「MCP · AI 接入」，点击「复制配置」，把配置交给支持 Streamable HTTP 和自定义 Authorization 请求头的本机客户端。地址为 `http://127.0.0.1:18762/mcp`。配置含访问密钥，请勿发到聊天或提交仓库。首次默认关闭。开启后密钥保存在当前用户配置目录的 `Mimo/mcp.key`，重启后沿用。关闭会停止监听并删除密钥，再开启需重新复制配置。
 
 - `mimo_snapshot` 读取最近一次采样和进程、线程排名。
 - `mimo_peak` 查询最近 1 至 300 秒内的峰值帧。参数 `metric` 可选 `cpu`、`gpu`、`memory`、`download`、`upload`。可选 `seconds` 默认为 300，`gpu` 可指定快照中的显卡 ID。
@@ -100,7 +102,7 @@ macOS 需 Xcode 命令行工具。Linux 需 GTK 4、WebKitGTK 6.0 和 X11 开发
 | [桌面客户端](cmd/mimo) · [仪表盘](cmd/mimo/web) | Wails 窗口、托盘、设置、MCP 与嵌入式页面 |
 | [采集核心](internal/monitor) · [跨平台后端](backend) | 系统计数器、时间序列、进程归因和订阅接口 |
 | [文档索引](docs/README.md) · [性能复测](docs/measurement.md) | 命令行工具、测量口径、历史测试和交互原型 |
-| [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/Rendegou/threadsmonitor/issues/new/choose) | 本地验证、提交说明和问题复现 |
+| [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/Rendegou/Mimo/issues/new/choose) | 本地验证、提交说明和问题复现 |
 
 ## 贡献者
 

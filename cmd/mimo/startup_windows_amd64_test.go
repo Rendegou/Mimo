@@ -27,3 +27,28 @@ func TestLoginEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginUpgrade(t *testing.T) {
+	path := fmt.Sprintf(`Software\MimoUpgrade-%d`, os.Getpid())
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, path, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer registry.DeleteKey(registry.CURRENT_USER, path)
+	defer k.Close()
+	exe := `C:\Program Files\Mimo.exe`
+	for _, old := range []string{`"C:\other\Mimo.exe"`, `"` + exe + `"`} {
+		if err := k.SetStringValue("Mimo", old); err != nil {
+			t.Fatal(err)
+		}
+		on, err := runEntry(path, exe, nil)
+		want := old
+		if old == `"`+exe+`"` {
+			want += " -background"
+		}
+		got, _, readErr := k.GetStringValue("Mimo")
+		if err != nil || readErr != nil || got != want || on != (want != old) {
+			t.Fatal(got, on, err, readErr)
+		}
+	}
+}

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	monitor "threadsmonitor"
-	"threadsmonitor/backend"
+	monitor "github.com/Rendegou/Mimo"
+	"github.com/Rendegou/Mimo/backend"
 )
 
 // The tray can open before the WebView. Keep one selection for both, and

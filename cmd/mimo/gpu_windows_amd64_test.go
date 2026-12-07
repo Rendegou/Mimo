@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
+	"github.com/Rendegou/Mimo/backend"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
-	"threadsmonitor/backend"
 	"time"
 )
 

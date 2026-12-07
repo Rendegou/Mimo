@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Rendegou/Mimo/backend"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"threadsmonitor/backend"
 )
 
 type frameSource interface {

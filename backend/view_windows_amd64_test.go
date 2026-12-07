@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 func frame(seq uint64, busy uint64) monitor.Frame {

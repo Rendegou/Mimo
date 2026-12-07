@@ -1,9 +1,9 @@
 package main
 
 import (
+	monitor "github.com/Rendegou/Mimo"
+	"github.com/Rendegou/Mimo/backend"
 	"testing"
-	monitor "threadsmonitor"
-	"threadsmonitor/backend"
 )
 
 func TestDeckReadingsAndGaps(t *testing.T) {

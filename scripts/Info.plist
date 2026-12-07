@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Mimo</string>
-  <key>CFBundleIdentifier</key><string>io.github.rendegou.threadsmonitor</string>
+  <key>CFBundleIdentifier</key><string>io.github.rendegou.mimo</string>
   <key>CFBundleExecutable</key><string>Mimo</string>
   <key>CFBundleIconFile</key><string>Mimo.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>

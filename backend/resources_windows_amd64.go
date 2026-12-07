@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 // Dashboard owns one CPU service and an independent extended collector.

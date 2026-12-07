@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 var (

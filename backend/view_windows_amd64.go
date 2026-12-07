@@ -6,7 +6,7 @@ import (
 	"io"
 	"slices"
 
-	monitor "threadsmonitor"
+	monitor "github.com/Rendegou/Mimo"
 )
 
 // View is a caller-owned, chronological window. Treat Samples and Top as

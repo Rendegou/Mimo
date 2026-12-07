@@ -3,7 +3,7 @@ const icon = name => `<i data-icon="${name}" aria-hidden="true"></i>`
 function mountIcons(root = document) {
   root.querySelectorAll('i[data-icon]:empty').forEach(el => el.append(makeIcon(el.dataset.icon)))
 }
-const logo = `<div class="brand"><b class="mark"><u></u><u></u><u></u><u></u></b>ThreadsMonitor</div>`
+const logo = `<div class="brand"><b class="mark"><u></u><u></u><u></u><u></u></b>Mimo</div>`
 const pct = v => v.toFixed(1)+'%'
 const time = t => new Date(t*1000).toLocaleTimeString('en-GB',{hour12:false})
 const maxBy = (arr, fn) => arr.reduce((a,b)=>fn(a)>=fn(b)?a:b)

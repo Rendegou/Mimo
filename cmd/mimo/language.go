@@ -16,12 +16,25 @@ var english atomic.Bool
 var translations map[string]string
 var languageFile string
 
+// Move the whole directory once. Never merge an older MCP key into an
+// existing profile, including one where the user has disabled MCP.
+func migrateDir(current, legacy string) string {
+	if _, err := os.Lstat(current); os.IsNotExist(err) {
+		if info, err := os.Lstat(legacy); err == nil && info.IsDir() {
+			if err := os.Rename(legacy, current); err != nil {
+				return legacy
+			}
+		}
+	}
+	return current
+}
+
 func loadLanguage() {
 	if err := json.Unmarshal(dictionary, &translations); err != nil {
 		panic(err)
 	}
 	if dir, err := os.UserConfigDir(); err == nil {
-		languageFile = filepath.Join(dir, "ThreadsMonitor", "language")
+		languageFile = filepath.Join(migrateDir(filepath.Join(dir, "Mimo"), filepath.Join(dir, "ThreadsMonitor")), "language")
 		data, _ := os.ReadFile(languageFile)
 		english.Store(string(data) == "en")
 	}

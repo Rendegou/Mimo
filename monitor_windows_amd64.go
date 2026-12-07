@@ -1,6 +1,6 @@
 package monitor
 
-import core "threadsmonitor/internal/monitor"
+import core "github.com/Rendegou/Mimo/internal/monitor"
 
 type Sampler = core.Sampler
 type ResourceSampler = core.ResourceSampler

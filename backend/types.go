@@ -1,6 +1,6 @@
 package backend
 
-import monitor "threadsmonitor"
+import monitor "github.com/Rendegou/Mimo"
 
 // Percent uses the whole machine as denominator. When Valid is false,
 // render a gap or placeholder, even though Value has Go's zero value.

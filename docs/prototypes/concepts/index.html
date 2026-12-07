@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ThreadsMonitor · 界面原型</title>
+<title>Mimo · 界面原型</title>
 <style>
 *{box-sizing:border-box}
 :root{font:14px/1.5 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;color:#e9edf2;background:#101316;font-synthesis:none}
@@ -535,7 +535,7 @@ body:has(#stage .replay[data-design=trace]) .switch a:is(:hover,[aria-current]){
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"><canvas class="logo" width="38" height="30"></canvas></span>ThreadsMonitor</div>
+  <div class="brand"><span class="mark" aria-hidden="true"><canvas class="logo" width="38" height="30"></canvas></span>Mimo</div>
   <nav class="switch" aria-label="原型切换">
     <a href="#workbench">热力回放</a><a href="#tray">托盘快查</a><a href="#events">峰值日志</a><a href="#graphite">石墨蓝</a><a href="directions.html">三版对比</a>
   </nav>
@@ -622,7 +622,7 @@ function logo() {
   return '<span class="mark" aria-hidden="true"><canvas class="logo" width="38" height="30"></canvas></span>';
 }
 function brand() {
-  return '<div class="brand">' + logo() + 'ThreadsMonitor</div>';
+  return '<div class="brand">' + logo() + 'Mimo</div>';
 }
 function status() {
   return '<span class="status"><span class="status-dot" aria-hidden="true"></span>模拟采样 · 1 Hz</span>';
@@ -1467,7 +1467,7 @@ function exportJSON() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'threadsmonitor-demo.json';
+  anchor.download = 'Mimo-demo.json';
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
 }
