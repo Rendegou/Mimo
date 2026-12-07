@@ -16,8 +16,8 @@ ThreadsMonitor 是 Windows x64 上的系统监控和回放工具。Go 采集器�
 使用 PowerShell 7 和 Go 1.26 或更新版本，无需 Node.js 或单独安装 Wails CLI。
 
 ```powershell
-go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\ThreadsMonitor.exe ./kubai-studio
-.\bin\ThreadsMonitor.exe
+go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\desktop\ThreadsMonitor.exe ./kubai-studio
+.\bin\desktop\ThreadsMonitor.exe
 ```
 
 在 [Windows Release](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml) 手动运行可下载测试构件。推送 `v*` 标签时，测试、静态检查与编译通过后才会创建 GitHub Release，提供单文件 EXE、SHA-256 校验和及许可声明。
