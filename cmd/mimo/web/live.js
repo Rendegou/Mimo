@@ -21,7 +21,35 @@ const percent=p=>p?.Valid?p.Value:null
 const resourceButtons=[]
 let frames=[],visible=[],index=0,span=300,rank=watched.length?'watch':'cpu'
 let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100
-let session='',connected=false
+let lockedSeq=null,lockedFrame=null,lockedExpired=false
+let session='',connected=false,renderError=false,gpuSyncError=false
+const processKey=row=>row.PID+':'+row.Created
+const otherColor='var(--muted)'
+function topProcessColors(s){
+  const map=new Map()
+  if(s?.Top){
+    s.Top.forEach((p,i)=>{
+      if(i<colors.length)map.set(processKey(p),colors[i])
+    })
+  }
+  return map
+}
+function currentFrame(){
+  if(hover!==null)return visible[hover]
+  if(paused&&lockedExpired&&lockedFrame)return lockedFrame
+  return visible[chosen]
+}
+function updateNotice(){
+  const el=$('#notice')
+  let text=''
+  if(!connected&&(frames.length||finishing))text=tr('采集器连接中断，正在重试')
+  else if(!frames.length)text=tr('等待首个采样…')
+  else if(renderError)text=tr('界面渲染异常，采集仍在继续')
+  else if(lockedExpired)text=tr('所选时间已超出当前范围，点击播放返回实时')
+  else if(gpuSyncError)text=tr('显卡选择同步失败，请重试')
+  el.textContent=text
+  el.hidden=!text
+}
 
 let pageMotion
 function switchResource(next){
@@ -99,10 +127,14 @@ function chooseGPU(id){
       const res=await fetch('/api/gpu',{method:'POST',headers:{'X-Mimo-GPU':id},signal:AbortSignal.timeout(4000)})
       if(!res.ok)throw Error()
       try{localStorage.removeItem('mimo.gpu')}catch{}
+      if(version===gpuVersion){
+        gpuSyncError=false
+        updateNotice()
+      }
     }catch{
       if(version===gpuVersion){
-        $('#notice').textContent=tr('显卡选择同步失败，请重试')
-        $('#notice').hidden=false
+        gpuSyncError=true
+        updateNotice()
       }
     }finally{gpuPending--}
   })
@@ -321,7 +353,8 @@ function resetFilter(){
   $('#filter-toggle').setAttribute('aria-expanded','false')
 }
 function refreshRows(){
-  if(visible.length)showRows(visible[chosen])
+  const s=currentFrame()
+  if(s)showRows(s)
 }
 function closeFilter(){
   resetFilter()
@@ -412,6 +445,9 @@ async function showRows(s){
   const motion=hover===null && !changed && !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches
   const prior=new Map([...root.children].map(node=>[node.dataset.key,{node,y:node.offsetTop}]))
   if(!prior.size)root.replaceChildren()
+  const cpuTopColors=rank==='cpu'&&valueField==='CPU'?topProcessColors(s):null
+  const watchSlotColors=rank==='watch'?new Map(watched.map((t,i)=>[watchKey(t),colors[i%colors.length]])):null
+  const metricColor=colors[index%5]
   const next=rows.map((row,i)=>{
     const key=rank==='watch'?watchKey(row):[row.PID,row.TID,row.Created].join(':')
     const old=prior.get(key)
@@ -420,12 +456,14 @@ async function showRows(s){
     if(!old){
       item.className='entry'
       item.dataset.key=key
-      const seed=row.TID||row.PID||i
-      item.style.setProperty('--key',colors[seed%colors.length])
       item.innerHTML='<div class="name"><u></u><span></span></div><small></small><div class="rank-meter"><div></div></div><strong></strong>'
       item.querySelector('.name span').textContent=row.Name||'PID '+row.PID
       item.querySelector('.rank-meter').title=tr(systemScale?'占系统总量':'相对于当前榜首')
     }
+    const rowColor=cpuTopColors?(cpuTopColors.get(processKey(row))??otherColor)
+      :watchSlotColors?(watchSlotColors.get(key)??metricColor)
+      :metricColor
+    item.style.setProperty('--key',rowColor)
     const detail=row.PID?'PID '+row.PID+(row.TID?' · TID '+row.TID:''):tr('应用')+(row.Count?' · '+row.Count:'')
     item.querySelector('small').textContent=detail
     item.title=(row.Name||'')+' · '+detail+(row.PID?tr(' · 创建标识 ')+row.Created:'')
@@ -455,8 +493,10 @@ async function showRows(s){
 }
 function readout(){
   if(!visible.length)return
+  const offRange=hover===null&&paused&&lockedExpired&&!!lockedFrame
   const at=hover??chosen
-  const s=visible[at]
+  const s=currentFrame()
+  if(!s)return
   const r=s.Resources
   const n=getValue(s)
   const [digits,unit]=parts(n)
@@ -464,8 +504,10 @@ function readout(){
   const percentOfScale=valid(n)?n*100/scale:0
   dial.style.setProperty('--dial',color)
   dial.dataset.wide=unit!=='%'
-  const values=s.Top.map(p=>percent(p.CPU)??0)
-  paintFace({values,cpu:n??0},percentOfScale,index===0?null:index%5,false,colors)
+  const top=s.Top||[]
+  const values=top.map(p=>percent(p.CPU)??0)
+  const segmentColors=top.map((_,i)=>colors[i]??otherColor)
+  paintFace({values,cpu:n??0,colors:segmentColors},percentOfScale,index===0?null:index%5,false,colors)
   const suffix=document.createElement('sub')
   suffix.textContent=unit
   $('#dial strong').replaceChildren(digits,suffix)
@@ -474,13 +516,13 @@ function readout(){
   resourceButtons.forEach((b,i)=>b.querySelector('b').textContent=format(getValue(s,i),i))
   $('#processes b').textContent=s.ProcessesUnavailable?'—':s.Processes
   $('#threads b').textContent=s.ProcessesUnavailable?'—':s.Threads.toLocaleString('en-US')
-  $('#back').disabled=at===0
-  $('#forward').disabled=at===visible.length-1
-  const pos=at*100/Math.max(1,visible.length-1)
+  $('#back').disabled=offRange||at===0
+  $('#forward').disabled=!offRange&&at===visible.length-1
+  const pos=offRange?0:at*100/Math.max(1,visible.length-1)
   wave.style.setProperty('--at',pos+'%')
   wave.style.setProperty('--height',100-percentOfScale+'%')
-  wave.querySelector('.marker').hidden=!valid(n)
-  wave.setAttribute('aria-valuenow',at)
+  wave.querySelector('.marker').hidden=offRange||!valid(n)
+  wave.setAttribute('aria-valuenow',offRange?0:at)
   wave.setAttribute('aria-valuetext',clock(s)+' '+format(n))
   const bubble=$('#bubble')
   bubble.hidden=!paused && hover===null
@@ -498,12 +540,31 @@ function readout(){
     if(!gpuButton.isConnected)gpuCaption.replaceChildren(gpuButton)
   }else gpuCaption.textContent=context||''
 }
-function render(){
+function render(keepHover=false){
   if(!frames.length)return
+  const hoverSeq=keepHover&&hover!==null?visible[hover]?.Sequence??null:null
   const last=frames.at(-1)
   visible=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
-  chosen=paused?Math.min(chosen,visible.length-1):visible.length-1
-  hover=null
+  if(paused&&lockedSeq!==null){
+    const found=visible.findIndex(f=>f.Sequence===lockedSeq)
+    if(found>=0){
+      chosen=found
+      lockedFrame=visible[found]
+      lockedExpired=false
+    }else{
+      chosen=0
+      lockedExpired=true
+    }
+  }else{
+    chosen=visible.length-1
+    lockedExpired=false
+  }
+  if(hoverSeq!==null){
+    const found=visible.findIndex(f=>f.Sequence===hoverSeq)
+    hover=found>=0?found:0
+  }else{
+    hover=null
+  }
   syncCards(last.Resources?.GPUs??visible.findLast(f=>f.Resources?.GPUs?.length)?.Resources.GPUs)
   const series=visible.map(f=>getValue(f))
   const data=series.filter(valid)
@@ -531,18 +592,27 @@ function render(){
   document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.range===span))
   document.querySelectorAll('[data-rank]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rank===rank))
   readout()
-  clearTimeout(previewTimer)
-  previewed=false
-  showRows(visible[chosen])
+  if(!keepHover||hover===null){
+    clearTimeout(previewTimer)
+    previewed=false
+  }
+  if(!keepHover||hover===null||previewed)showRows(currentFrame())
+  updateNotice()
 }
 function lock(at){
   if(!visible.length)return
   chosen=Math.max(0,Math.min(visible.length-1,at))
   paused=true
+  lockedFrame=visible[chosen]
+  lockedSeq=lockedFrame.Sequence
+  lockedExpired=false
   render()
 }
 function resume(){
   paused=false
+  lockedSeq=null
+  lockedFrame=null
+  lockedExpired=false
   render()
   poll()
 }
@@ -597,19 +667,20 @@ wave.onpointerleave=()=>{if(!drag){
 wave.onkeydown=e=>{
   if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
     e.preventDefault()
-    lock(({ArrowLeft:chosen-1,ArrowRight:chosen+1,Home:0,End:visible.length-1})[e.key])
+    const next=paused&&lockedExpired
+      ?({ArrowLeft:0,ArrowRight:0,Home:0,End:visible.length-1})[e.key]
+      :({ArrowLeft:chosen-1,ArrowRight:chosen+1,Home:0,End:visible.length-1})[e.key]
+    lock(next)
   }
 }
 $('#play').onclick=()=>paused?resume():lock(chosen)
 $('#back').onclick=()=>lock(chosen-1)
-$('#forward').onclick=()=>lock(chosen+1)
+$('#forward').onclick=()=>lock(paused&&lockedExpired?0:chosen+1)
 faceButtons.forEach(b=>b.onclick=()=>{setFace(b.dataset.face);readout()})
 document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>{rank=b.dataset.rank;resetSort();if(rank==='quality')resetFilter();render()})
 document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
-  const seq=visible[chosen]?.Sequence
   span=+b.dataset.range
   render()
-  if(paused)lock(Math.max(0,visible.findIndex(s=>s.Sequence===seq)))
 })
 $('#export').onclick=async()=>{
   if(!visible.length)return
@@ -643,30 +714,46 @@ function finishBoot(){
 }
 const bootTimeout=setTimeout(finishBoot,4000)
 async function poll(){
-  if(busy||paused||document.hidden||hover!==null||threadDialog.open)return
+  if(busy||document.hidden)return
   busy=true
+  const after=frames.at(-1)?.Sequence??0
+  const selectionVersion=gpuVersion
+  const targets=watched
+  let payload
   try{
-    const after=frames.at(-1)?.Sequence??0
-    const selectionVersion=gpuVersion
-    const targets=watched
     const params=new URLSearchParams({after})
     const detail=detailMetric()
     if(detail&&detail!=='GPUProcess')params.append('detail',detail)
     const res=await fetch('/api/samples?'+params,{signal:AbortSignal.timeout(4000),
       ...(targets.length?{method:'POST',body:JSON.stringify(targets)}:{})})
     if(!res.ok)throw Error()
-    const {Started,Status:status,Samples:batch,Watch,GPU,GPUPinned}=await res.json()
-    if(paused||hover!==null||threadDialog.open)return
-    if(!status.Running)throw Error()
+    payload=await res.json()
+    if(!payload.Status?.Running)throw Error()
+  }catch{
+    finishBoot()
+    connected=false
+    document.body.classList.toggle('offline',true)
+    updateNotice()
+    busy=false
+    return
+  }
+  try{
+    const {Started,Status:status,Samples:batch,Watch,GPU,GPUPinned}=payload
     if(session && (session!==Started||status.Sequence<after)){
       frames=[]
       visible=[]
       session=''
+      paused=false
+      lockedSeq=null
+      lockedFrame=null
+      lockedExpired=false
+      hover=null
+      connected=true
+      renderError=false
       return
     }
     session=Started
     connected=true
-
     $('#signal').title=tr('每秒采样')
     if(batch?.length){
       if(GPU&&!gpuPending&&selectionVersion===gpuVersion){
@@ -681,18 +768,15 @@ async function poll(){
       if(Watch)batch.at(-1).Watch=Object.fromEntries(targets.map((t,i)=>[watchKey(t),Watch[i]]))
       frames=frames.concat(batch).slice(-300)
       archiveRows(frames)
-      render()
+      render(true)
     }
-    $('#notice').hidden=!!frames.length
-    $('#notice').textContent=tr('等待首个采样…')
-  }catch{
-    finishBoot()
-    connected=false
-
-    $('#notice').hidden=false
-    $('#notice').textContent=tr('采集器连接中断，正在重试')
+    renderError=false
+  }catch(err){
+    renderError=true
+    console.error('Mimo render error:',err)
   }finally{
     document.body.classList.toggle('offline',!connected)
+    updateNotice()
     busy=false
   }
 }

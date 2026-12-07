@@ -201,5 +201,7 @@
   "等待系统授权…": "Waiting for permission…",
   "重新授权": "Try again",
   "授权取消或采集器未启动，整机流量仍可查看。": "Permission cancelled or collector unavailable. System totals remain available.",
-  "显卡选择同步失败，请重试": "Could not sync GPU selection. Try again."
+  "显卡选择同步失败，请重试": "Could not sync GPU selection. Try again.",
+  "界面渲染异常，采集仍在继续": "Display error. Sampling continues.",
+  "所选时间已超出当前范围，点击播放返回实时": "Selected time is outside the current range. Click play to resume live."
 }

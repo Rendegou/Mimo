@@ -61,11 +61,12 @@ function paintFace(s,v,focus,stacked,colors){
   const fraction=Math.min(100,Math.max(0,v))
   if(face==='ring'){
     const parts=focus===null?[...s.values,stacked?0:Math.max(0,s.cpu-s.values.reduce((a,b)=>a+b,0))]:[v]
+    const palette=focus===null?(s.colors||colors):null
     let start=0
     art.querySelectorAll('g circle').forEach((c,i)=>{
       const size=parts[i]??0
       const gap=Math.min(.48,size*.25)
-      c.setAttribute('stroke',colors[focus??i]??'#989990')
+      c.setAttribute('stroke',focus===null?(palette[i]??'var(--muted)'):(colors[focus]??'var(--muted)'))
       c.setAttribute('stroke-dasharray',Math.max(0,size-gap)+' 100')
       c.setAttribute('stroke-dashoffset',-start)
       start+=size
