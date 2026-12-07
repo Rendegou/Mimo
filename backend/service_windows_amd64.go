@@ -12,17 +12,6 @@ import (
 
 var sessions atomic.Uint64
 
-// Status describes the sampler, independently of any selected historical sample.
-type Status struct {
-	Session        uint64
-	Running        bool
-	Source         string
-	Sequence       uint64 // zero until the first interval
-	StartupWarning string
-	SampleWarning  string // applies only to Sequence and clears on recovery
-	Failure        string // terminal failure, excluding cancellation
-}
-
 // Service is safe for concurrent use. Create it with Start and never copy it.
 type Service struct {
 	sampler monitor.Sampler

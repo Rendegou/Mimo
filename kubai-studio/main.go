@@ -15,10 +15,11 @@ import (
 	"strconv"
 	"time"
 
+	monitor "threadsmonitor"
 	"threadsmonitor/backend"
 )
 
-//go:embed live.html common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
+//go:embed mimo.png live.html common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
 var assets embed.FS
 
 func main() {
@@ -36,6 +37,7 @@ func main() {
 	started := strconv.FormatInt(time.Now().UnixNano(), 10)
 	mux := http.NewServeMux()
 	registerLanguage(mux)
+	registerIcons(mux)
 	mux.HandleFunc("GET /api/threads", func(w http.ResponseWriter, r *http.Request) {
 		snapshot, ok := d.CurrentThreads()
 		if !ok {
@@ -45,16 +47,32 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(snapshot)
 	})
-	mux.HandleFunc("GET /api/samples", func(w http.ResponseWriter, r *http.Request) {
+	samples := func(w http.ResponseWriter, r *http.Request) {
+		var targets []monitor.WatchTarget
+		if r.Method == "POST" {
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&targets) != nil || len(targets) > 128 {
+				w.WriteHeader(400)
+				return
+			}
+		}
 		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
 		status, frames := d.Since(after)
+		var watch []monitor.WatchValue
+		if len(targets) > 0 && len(frames) > 0 {
+			if last := frames[len(frames)-1].Resources; last != nil {
+				watch = d.Watch(targets, last.CapturedMS)
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(struct {
+			Watch   []monitor.WatchValue
 			Started string
 			Status  backend.Status
 			Samples []backend.ResourceFrame
-		}{started, status, frames})
-	})
+		}{watch, started, status, frames})
+	}
+	mux.HandleFunc("GET /api/samples", samples)
+	mux.HandleFunc("POST /api/samples", samples)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/live.html", http.StatusTemporaryRedirect)
 	})

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/wailsapp/wails/v3/pkg/w32"
 	"threadsmonitor/backend"
 )
 
@@ -93,7 +94,7 @@ func runTray(ctx context.Context, d *backend.Dashboard, open func()) error {
 	user.NewProc("SetLayeredWindowAttributes").Call(hwnd, transparentKey, 255, 1)
 	t.icon = notification{Window: hwnd, ID: 1, Flags: 7, Message: trayEvent, Icon: makeTrayIcon()}
 	t.icon.Size = uint32(unsafe.Sizeof(t.icon))
-	copy(t.icon.Tip[:], syscall.StringToUTF16("ThreadsMonitor"))
+	copy(t.icon.Tip[:], syscall.StringToUTF16("Mimo"))
 	defer user.NewProc("DestroyIcon").Call(t.icon.Icon)
 	if !t.install() {
 		user.NewProc("DestroyWindow").Call(hwnd)
@@ -137,26 +138,11 @@ func (t *trayPanel) install() bool {
 }
 
 func makeTrayIcon() uintptr {
-	var pixels [32 * 32]uint32
-	var mask [128]byte
-	for x := 0; x < 32; x++ {
-		for y := 0; y < 32; y++ {
-			for i, h := range []int{6, 11, 14, 8} {
-				dx := float64(x-6-i*7) + float64(y-16)*.14
-				if math.Abs(dx) < 2.4 && abs(y-16) < h {
-					pixels[y*32+x] = 0xff79baff
-				}
-			}
-		}
+	icon, err := w32.CreateSmallHIconFromImage(appIcon)
+	if err != nil {
+		return 0
 	}
-	icon, _, _ := user.NewProc("CreateIcon").Call(0, 32, 32, 1, 32, uintptr(unsafe.Pointer(&mask)), uintptr(unsafe.Pointer(&pixels)))
-	return icon
-}
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
+	return uintptr(icon)
 }
 
 func (t *trayPanel) windowProc(h, msg, w, l uintptr) uintptr {

@@ -16,37 +16,6 @@ type View struct {
 	Samples []Sample
 }
 
-// Percent uses the whole machine as denominator. When Valid is false,
-// render a gap or placeholder, even though Value has Go's zero value.
-type Percent struct {
-	Value float64
-	Valid bool
-}
-
-type Process struct {
-	PID                        uint32
-	Created                    uint64 `json:",string"` // opaque token, compare within session and source
-	Name                       string
-	MissingName, TruncatedName bool
-	CPUTimeNS                  int64
-	CPU                        Percent
-}
-
-// Sample describes one interval ending at UnixMS. The host and ranking
-// can recover on different ticks. An available ranking can have zero rows.
-type Sample struct {
-	Sequence                                               uint64
-	UnixMS, ElapsedNS, IntervalNS                          int64
-	Source                                                 string
-	Host                                                   Percent
-	RankingValid                                           bool
-	Baseline, Gap, SystemUnavailable, ProcessesUnavailable bool
-	Processes, Compared, New, Invalid, Threads, Skipped    uint32
-	CaptureUS                                              uint32 // query and reduction wall time, not process CPU
-	Top                                                    []Process
-	TopTotal, Accounted, Unexplained                       Percent
-}
-
 func sample(f monitor.Frame) Sample {
 	out := Sample{
 		Sequence: f.Sequence, UnixMS: f.UnixMS, ElapsedNS: int64(f.Elapsed), IntervalNS: int64(f.Interval),

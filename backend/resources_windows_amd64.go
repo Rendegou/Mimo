@@ -9,13 +9,6 @@ import (
 	monitor "threadsmonitor"
 )
 
-// ResourceFrame pairs an interval with the optional extended readings taken
-// immediately after it. Coalesced ticks keep CPU history without backfilling.
-type ResourceFrame struct {
-	Sample
-	Resources *monitor.ResourceSample
-}
-
 // Dashboard owns one CPU service and an independent extended collector.
 type Dashboard struct {
 	service  *Service
@@ -112,4 +105,13 @@ func (d *Dashboard) Recent(limit int) []ResourceFrame {
 func (d *Dashboard) Close() {
 	d.service.Close()
 	<-d.done
+}
+
+func (d *Dashboard) Watch(targets []monitor.WatchTarget, captured int64) []monitor.WatchValue {
+	d.sensorMu.Lock()
+	defer d.sensorMu.Unlock()
+	if d.sensors == nil {
+		return nil
+	}
+	return d.sensors.Watch(targets, captured)
 }

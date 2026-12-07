@@ -1,28 +1,36 @@
-# ThreadsMonitor
+# Mimo · ThreadsMonitor
 
-ThreadsMonitor 是 Windows x64 上的系统监控和回放工具。Go 采集器每秒采样，最近五分钟保存在内存中。Wails v3 主窗口、原生托盘卡片和前端资源编译进同一个 EXE。
+Mimo 是 ThreadsMonitor 的桌面客户端，面向 Windows x64、macOS（Apple Silicon 和 Intel）及 Linux x64，支持系统监控和回放。Go 采集器每秒采样，最近五分钟保存在内存中。Wails v3 主窗口和前端资源随 Go 程序一起打包。
 
 ## 桌面客户端
 
-从 [Releases](https://github.com/Rendegou/threadsmonitor/releases) 下载 `ThreadsMonitor.exe`，需要 Windows WebView2 Runtime。运行后单击通知区域图标，滚轮切换总览、CPU、内存、GPU、磁盘和网络，点击中间卡片打开仪表盘。关窗后继续采样，右键托盘可退出。
+**Windows** 从 [Releases](https://github.com/Rendegou/threadsmonitor/releases) 下载 `ThreadsMonitor.exe`，需要 Windows WebView2 Runtime。运行后单击通知区域图标，滚轮切换总览、CPU、内存、GPU、磁盘和网络，点击中间卡片打开仪表盘。关窗后继续采样，右键托盘可退出。
 
-- 选择资源、表盘和时间范围，拖动时间轴回看进程、线程、内存排名和采样质量。全部线程使用最新快照，可按名称、PID 或 TID 搜索。
+**macOS 和 Linux** 启动后直接显示仪表盘，使用系统窗口栏，关闭窗口退出。macOS 解压对应架构的 ZIP 后打开 Mimo.app，构建产物仅作临时签名，未经 Apple 公证。Linux 解压 tar.gz 后运行 `./Mimo`，需要 GTK 4、WebKitGTK 6.0 和图形会话。托盘菜单是否可见取决于桌面环境。
+
+两端通过 [gopsutil](https://github.com/shirou/gopsutil) 读取系统 CPU、内存、磁盘和网络计数器，通过 Linux procfs 或 macOS libproc 读取进程和线程。系统权限可能限制可见范围，macOS 使用 XNU 的线程 ID 查询，系统拒绝时仍可关注进程。GPU、温度、功耗、进程图标和滚轮托盘卡片目前仅支持 Windows。
+
+- 选择资源、表盘和时间范围，拖动时间轴回看进程、线程、内存排名和采样质量。桌面热榜最多显示 15 项。点击加号按应用、进程（PID）或线程（TID）逐级选择，支持搜索和多选。应用按同名映像聚合，PID 和 TID 绑定创建时间。关注列表保存在当前客户端，已退出的实例保留到手动移除。关注数据只在客户端实时查看期间记录，历史缺失处显示横线。
 - 温度与功耗依赖驱动和硬件支持，不可用时显示横线。JSON 导出包含本机进程信息，分享前请检查。
-- 左下角切换简体中文和 English，选择保存在 `%APPDATA%\ThreadsMonitor\language`。演示原型保留原语言。
+- 左下角切换简体中文和 English，选择保存在系统用户配置目录下的 `ThreadsMonitor/language`。演示原型保留原语言。
 - 默认不开放网络端口。仅在开发预览时用 `-port 18761` 启用 [本机页面](http://127.0.0.1:18761/live.html)。
 
 ### 构建和发布
 
-使用 PowerShell 7 和 Go 1.26 或更新版本，无需 Node.js 或单独安装 Wails CLI。
+Windows 使用 PowerShell 7 和 Go 1.26 或更新版本，无需 Node.js 或单独安装 Wails CLI。
 
 ```powershell
 go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\desktop\ThreadsMonitor.exe ./kubai-studio
 .\bin\desktop\ThreadsMonitor.exe
 ```
 
-在 [Windows Release](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml) 手动运行可下载测试构件。推送 `v*` 标签时，测试、静态检查与编译通过后才会创建 GitHub Release，提供单文件 EXE、SHA-256 校验和及许可声明。
+macOS 安装 Xcode 命令行工具，Linux 安装 GTK 4、WebKitGTK 6.0 和 X11 开发包。在目标系统执行 `go build -tags production -trimpath -o Mimo ./kubai-studio`。完整打包步骤见工作流。
+
+在 [Desktop Release](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml) 手动运行可下载测试构件。推送 `v*` 标签时，测试、静态检查与编译通过后才会创建 GitHub Release，提供 Windows EXE、macOS 应用包、Linux 压缩包、SHA-256 校验和及许可声明。
 
 ### 设计与实现参考
+
+- [Pranav @ThatsPranav 的 Sidebar sub menu](https://x.com/ThatsPranav/status/2091478053025468727) 提供了线程选择器的分层展开、弯折引导线与悬停动效参考。
 
 - Stella Peng [@abtste11a](https://x.com/abtste11a) 的 *Autumn Japan Travel Stack* 为托盘卡片的层级、上下预览和滚动切换提供了灵感。
 - [@wibus_wee](https://x.com/wibus_wee) 分享的侧栏设计提供了分组和悬停参考。动态图标使用 [Kubai Icons](https://icons.kubai.design)，见 [MIT 许可](kubai-studio/Kubai-LICENSE.txt)。

@@ -19,10 +19,10 @@ const metrics=[...document.querySelectorAll('#summary button')]
 const valid=Number.isFinite
 const percent=p=>p?.Valid?p.Value:null
 const resourceButtons=[]
-let frames=[],visible=[],index=0,span=300,rank='cpu'
+let frames=[],visible=[],index=0,span=300,rank=watched.length?'watch':'cpu'
 let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100
 let session='',connected=false
-$('#logo').innerHTML=logo
+
 let pageMotion
 function switchResource(next){
   if(index===next)return
@@ -42,6 +42,7 @@ function switchResource(next){
 }
 for(const [i,[name,glyph]] of resources.entries()){
   const b=document.createElement('button')
+  b.hidden=window.hostOS!=='windows'&&(i===1||i>=7)
   b.innerHTML=icon(glyph)+'<span>'+name+'</span><b>—</b>'
   b.style.setProperty('--key',colors[i%5])
   b.onclick=()=>switchResource(i)
@@ -123,19 +124,23 @@ function plot(values,max,color,large=false){
   return `<path d="${fill}" fill="${color}" opacity=".12"/><path d="${line}" fill="none" stroke="${color}" stroke-width="${large?2:1.5}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`
 }
 function ranking(s){
+  if(rank==='watch')return watched.map(t=>({...t,...s.Watch?.[watchKey(t)]}))
+  if(rank==='cpu' && s.Resources?.ProcessTop)return s.Resources.ProcessTop
   if(rank==='thread')return s.Resources?.ThreadTop
   if(rank==='memory')return s.Resources?.MemoryTop
   return s.RankingValid?s.Top:null
 }
 function rowValue(row){
   if(!row)return null
-  if(rank==='thread')return row.CPU
+  if(rank==='thread'||rank==='watch'||typeof row.CPU==='number')return row.CPU
   if(rank==='memory')return row.Bytes/2**20
   return percent(row.CPU)
 }
 function showRows(s){
   const root=$('#rows')
-  root.replaceChildren()
+  const changed=root.dataset.rank!==rank
+  if(changed||rank==='quality'){root.replaceChildren();root.scrollTop=0}
+  if(changed)root.dataset.rank=rank
   root.classList.toggle('quality',rank==='quality')
   if(rank==='quality'){
     const diagnostics=[
@@ -161,21 +166,44 @@ function showRows(s){
     return
   }
   const maximum=Math.max(.001,...rows.map(rowValue).filter(valid))
-  rows.forEach((row,i)=>{
-    const item=document.createElement('div')
-    item.className='entry'
-    item.style.setProperty('--key',colors[i])
-    item.innerHTML='<div class="name"><u></u><span></span></div><small></small><div class="rank-meter"><div></div></div><strong></strong>'
-    const name=row.Name||'PID '+row.PID
-    item.querySelector('.name span').textContent=name
-    item.title=name+' · PID '+row.PID+tr(' · 创建标识 ')+row.Created
-    item.querySelector('small').textContent='PID '+row.PID+(row.TID?' · TID '+row.TID:'')
+  const motion=!changed && !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const prior=new Map([...root.children].map(node=>[node.dataset.key,{node,y:node.offsetTop}]))
+  if(!prior.size)root.replaceChildren()
+  const next=rows.map((row,i)=>{
+    const key=rank==='watch'?watchKey(row):[row.PID,row.TID,row.Created].join(':')
+    const old=prior.get(key)
+    prior.delete(key)
+    const item=old?.node||document.createElement('div')
+    if(!old){
+      item.className='entry'
+      item.dataset.key=key
+      const seed=row.TID||row.PID||i
+      item.style.setProperty('--key',colors[seed%colors.length])
+      item.innerHTML='<div class="name"><u></u><span></span></div><small></small><div class="rank-meter"><div></div></div><strong></strong>'
+      item.querySelector('.name span').textContent=row.Name||'PID '+row.PID
+      item.querySelector('.rank-meter').title=tr('相对于当前榜首')
+    }
+    const detail=row.PID?'PID '+row.PID+(row.TID?' · TID '+row.TID:''):tr('应用')+(row.Count?' · '+row.Count:'')
+    item.querySelector('small').textContent=detail
+    item.title=(row.Name||'')+' · '+detail+(row.PID?tr(' · 创建标识 ')+row.Created:'')
     const v=rowValue(row)
-    item.querySelector('.rank-meter').title=tr('相对于当前榜首')
-    item.querySelector('.rank-meter div').style.width=(valid(v)?v/maximum*100:0)+'%'
-    item.querySelector('strong').textContent=!valid(v)?'—':rank==='memory'?v.toFixed(1)+' MiB':v.toFixed(rank==='thread'?3:2)+'%'
-    root.append(item)
+    item.querySelector('.rank-meter div').style.transform='scaleX('+(valid(v)?v/maximum:0)+')'
+    item.querySelector('strong').textContent=!valid(v)?(row.Count===0?tr('已退出'):'—'):rank==='memory'?v.toFixed(1)+' MiB':v.toFixed(row.TID?3:2)+'%'
+    return {item,y:old?.y}
   })
+  for(const {node} of prior.values())node.remove()
+  next.forEach(({item},i)=>{if(root.children[i]!==item)root.insertBefore(item,root.children[i]||null)})
+  if(!motion)return
+  for(const {item,y} of next){
+    const dy=y===undefined?12:y-item.offsetTop
+    if(!dy)continue
+    item.getAnimations().forEach(a=>a.cancel())
+    item.animate([
+      {transform:'translateY('+dy+'px)',opacity:y===undefined?0:1},
+      {transform:'translateY('+(-Math.sign(dy)*1.5)+'px)',opacity:1,offset:.78},
+      {transform:'translateY(0)',opacity:1}
+    ],{id:'reorder',duration:420,easing:'cubic-bezier(.22,.7,.28,1)'})
+  }
 }
 function readout(){
   if(!visible.length)return
@@ -233,6 +261,8 @@ function render(){
   wave.setAttribute('aria-valuemax',visible.length-1)
   wave.setAttribute('aria-label',resources[index][0]+tr(' 时间轴'))
   $('#title').textContent=resources[index][0]
+  const pageTitle='Mimo · '+resources[index][0]
+  if(document.title!==pageTitle)document.title=pageTitle
   $('.ticks span').textContent='−'+Math.round((last.ElapsedNS-visible[0].ElapsedNS)/1e9)+' s'
   $('.ticks span:last-child').textContent='0'
   $('#average b').textContent=data.length?format(avg(data)):'—'
@@ -319,7 +349,7 @@ $('#export').onclick=()=>{
   const a=document.createElement('a')
   const payload=JSON.stringify({Version:1,Session:session,Samples:visible})
   a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}))
-  a.download='ThreadsMonitor-'+visible.at(-1).UnixMS+'.json'
+  a.download='Mimo-'+visible.at(-1).UnixMS+'.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
@@ -331,14 +361,29 @@ document.onkeydown=e=>{
 window.addEventListener('resize',readout)
 window.addEventListener('scroll',()=>{if(visible.length && !$('#bubble').hidden)$('#bubble').style.top=Math.max(6,wave.getBoundingClientRect().top-32)+'px'})
 let busy=false
+const bootTime=performance.now()
+let finishing=false
+function finishBoot(){
+  if(finishing)return
+  finishing=true
+  clearTimeout(bootTimeout)
+  const loader=$('#loader')
+  setTimeout(()=>{
+    loader.classList.add('ready')
+    setTimeout(()=>loader.remove(),200)
+  },Math.max(0,660-(performance.now()-bootTime)))
+}
+const bootTimeout=setTimeout(finishBoot,4000)
 async function poll(){
   if(busy||paused||document.hidden||hover!==null||$('dialog').open)return
   busy=true
   try{
     const after=frames.at(-1)?.Sequence??0
-    const res=await fetch('/api/samples?after='+after,{signal:AbortSignal.timeout(4000)})
+    const targets=watched
+    const res=await fetch('/api/samples?after='+after,{signal:AbortSignal.timeout(4000),
+      ...(targets.length?{method:'POST',body:JSON.stringify(targets)}:{})})
     if(!res.ok)throw Error()
-    const {Started,Status:status,Samples:batch}=await res.json()
+    const {Started,Status:status,Samples:batch,Watch}=await res.json()
     if(paused||hover!==null||$('dialog').open)return
     if(!status.Running)throw Error()
     if(session && (session!==Started||status.Sequence<after)){
@@ -352,12 +397,15 @@ async function poll(){
 
     $('#signal').title=tr('每秒采样')
     if(batch?.length){
+      finishBoot()
+      if(Watch)batch.at(-1).Watch=Object.fromEntries(targets.map((t,i)=>[watchKey(t),Watch[i]]))
       frames=frames.concat(batch).slice(-300)
       render()
     }
     $('#notice').hidden=!!frames.length
     $('#notice').textContent=tr('等待首个采样…')
   }catch{
+    finishBoot()
     connected=false
 
     $('#notice').hidden=false

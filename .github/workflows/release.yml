@@ -1,4 +1,4 @@
-name: Windows Release
+name: Desktop Release
 
 on:
   workflow_dispatch:
@@ -38,19 +38,85 @@ jobs:
             kubai-studio/*-LICENSE.txt
           if-no-files-found: error
 
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-amd64
+          - os: macos-latest
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev xvfb
+      - name: Test native sampler and build Mimo
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
+          go mod verify
+          go test -v -count=1 ./backend
+          go vet ./backend ./kubai-studio
+          mkdir dist
+          if [ "$RUNNER_OS" = Linux ]; then
+            go build -tags production -trimpath -ldflags '-s -w' -o Mimo ./kubai-studio
+            timeout 30s xvfb-run -a dbus-run-session -- bash -ec '
+              ./Mimo -port 18761 &
+              pid=$!
+              trap "kill $pid" EXIT
+              curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:18761/live.html -o /dev/null
+              sleep 3
+              curl -fsS http://127.0.0.1:18761/api/threads | jq -e ".Rows | length > 0"
+            '
+            tar czf "dist/Mimo-$TARGET.tar.gz" Mimo kubai-studio/mimo.png kubai-studio/*-LICENSE.txt
+          else
+            mkdir -p Mimo.app/Contents/{MacOS,Resources} Mimo.iconset
+            go build -tags production -trimpath -ldflags '-s -w' -o Mimo.app/Contents/MacOS/Mimo ./kubai-studio
+            cp scripts/Info.plist Mimo.app/Contents/
+            cp kubai-studio/*-LICENSE.txt Mimo.app/Contents/Resources/
+            for n in 16 32 128 256 512; do
+              sips -z "$n" "$n" kubai-studio/mimo-1024.png --out "Mimo.iconset/icon_${n}x${n}.png"
+              sips -z "$((2*n))" "$((2*n))" kubai-studio/mimo-1024.png --out "Mimo.iconset/icon_${n}x${n}@2x.png"
+            done
+            iconutil -c icns Mimo.iconset -o Mimo.app/Contents/Resources/Mimo.icns
+            codesign --force --sign - Mimo.app
+            codesign --verify --strict Mimo.app
+            ditto -c -k --keepParent Mimo.app "dist/Mimo-$TARGET.zip"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Mimo-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, unix]
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: ThreadsMonitor-windows-amd64
+          merge-multiple: true
       - name: Publish verified tag
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag --generate-notes ThreadsMonitor.exe SHA256SUMS.txt kubai-studio/Kubai-LICENSE.txt kubai-studio/Wails-LICENSE.txt
+          $packages = @(Get-ChildItem -File Mimo-* | Sort-Object Name | ForEach-Object { $_.Name })
+          foreach ($p in $packages) { "$((Get-FileHash $p).Hash.ToLowerInvariant())  $p" | Add-Content -Encoding ascii SHA256SUMS.txt }
+          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag --generate-notes @packages ThreadsMonitor.exe SHA256SUMS.txt kubai-studio/Kubai-LICENSE.txt kubai-studio/Wails-LICENSE.txt

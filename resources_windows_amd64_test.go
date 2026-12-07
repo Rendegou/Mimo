@@ -32,6 +32,11 @@ func TestThreadIdentityAndWorkingSet(t *testing.T) {
 	if !ok || len(details.Rows) != 1 || details.Rows[0].Delta != 25 || details.Names[42] != "X" || details.Total != 1000 {
 		t.Fatalf("unexpected thread details %+v", details)
 	}
+	targets := []WatchTarget{{Name: "x"}, {PID: 42, Created: next.MemoryTop[0].Created}, {PID: 42, TID: 77, Created: 123}, {PID: 42, TID: 77, Created: 124}}
+	values := r.Watch(targets, details.CapturedMS)
+	if len(values) != 4 || values[0].Count != 1 || values[1].Count != 1 || values[2].CPU == nil || *values[2].CPU != 2.5 || values[3].Count != 0 || r.Watch(targets, details.CapturedMS-1) != nil {
+		t.Fatalf("watch identity or time mismatch: %+v", values)
+	}
 	if len(next.ThreadTop) != 1 || next.ThreadTop[0].TID != 77 || next.ThreadTop[0].PID != 42 || next.ThreadTop[0].CPU != 2.5 {
 		t.Fatalf("delta %+v", next)
 	}
@@ -90,5 +95,22 @@ func TestResourceCapture(t *testing.T) {
 		if v.CPU <= 0 || v.CPU > 100 || i > 0 && v.CPU > next.ThreadTop[i-1].CPU {
 			t.Fatalf("invalid thread rank %+v", v)
 		}
+	}
+}
+
+func TestWatchGroupAndReusedProcess(t *testing.T) {
+	now := time.Now()
+	r := ResourceSampler{last: now, threadTotal: 1000, processes: map[uint32]processReading{
+		42: {name: "Browser.exe", created: 22, delta: 40},
+		43: {name: "browser.exe", created: 23, delta: 10},
+		44: {name: "browser.exe", created: 24, delta: -1},
+		45: {name: "other.exe", created: 25, delta: 0},
+	}}
+	v := r.Watch([]WatchTarget{
+		{Name: "BROWSER.EXE"}, {PID: 42, Created: 21}, {PID: 42, Created: 22},
+		{PID: 44, Created: 24}, {PID: 45, Created: 25},
+	}, now.UnixMilli())
+	if v[0].Count != 3 || *v[0].CPU != 5 || v[1].Count != 0 || v[1].CPU != nil || *v[2].CPU != 4 || v[3].CPU != nil || v[3].Count != 1 || *v[4].CPU != 0 {
+		t.Fatalf("group, recycled, baseline and idle values: %+v", v)
 	}
 }

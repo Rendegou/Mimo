@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 )
 
@@ -37,7 +38,7 @@ func registerLanguage(mux *http.ServeMux) {
 	mux.HandleFunc("GET /locale.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write([]byte("window.messages="))
+		w.Write([]byte("window.hostOS='" + runtime.GOOS + "';window.messages="))
 		if english.Load() {
 			w.Write(dictionary)
 		} else {

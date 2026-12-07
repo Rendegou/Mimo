@@ -6,27 +6,6 @@ import (
 	"os"
 )
 
-// A creation stamp is meaningful only within one source. A source change
-// starts a new baseline even if an old PID still exists.
-type Source uint8
-
-const (
-	SourceNT Source = iota
-	SourcePerf
-	SourcePCW
-)
-
-func (id Source) String() string {
-	switch id {
-	case SourcePerf:
-		return "perflib-v2"
-	case SourcePCW:
-		return "pcw-v2"
-	default:
-		return "nt5"
-	}
-}
-
 type processSource struct {
 	native     nativeSource
 	perf       perfSource

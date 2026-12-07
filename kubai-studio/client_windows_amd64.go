@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"log"
 	"net/http"
 
@@ -9,9 +10,13 @@ import (
 	"threadsmonitor/backend"
 )
 
+//go:embed app.ico
+var appIcon []byte
+
 func desktop(ctx context.Context, stop context.CancelFunc, d *backend.Dashboard, mux *http.ServeMux) error {
 	app := application.New(application.Options{
 		Name:       "ThreadsMonitor",
+		Icon:       appIcon,
 		Assets:     application.AssetOptions{Handler: mux},
 		Windows:    application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
 		OnShutdown: stop,
@@ -25,7 +30,7 @@ func desktop(ctx context.Context, stop context.CancelFunc, d *backend.Dashboard,
 			return
 		}
 		win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-			Name: "dashboard", Title: "ThreadsMonitor", URL: "/live.html?desktop",
+			Name: "dashboard", Title: "Mimo", URL: "/live.html?desktop",
 			Width: 1240, Height: 820, MinWidth: 600, MinHeight: 480, Frameless: true,
 			BackgroundColour: application.NewRGB(22, 24, 29),
 		})

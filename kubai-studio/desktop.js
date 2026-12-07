@@ -1,6 +1,6 @@
 const tr=key=>window.messages?.[key]??key
 const language=$('#language')
-document.documentElement.lang=language.value=Object.keys(window.messages??{}).length>0?'en':'zh-CN'
+document.documentElement.lang=Object.keys(window.messages??{}).length>0?'en':'zh-CN'
 const nodes=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
 while(nodes.nextNode()){
   const text=nodes.currentNode
@@ -9,16 +9,28 @@ while(nodes.nextNode()){
 for(const attr of ['aria-label','title','placeholder','data-tip']){
   document.querySelectorAll('['+attr+']').forEach(el=>el.setAttribute(attr,tr(el.getAttribute(attr))))
 }
-language.onchange=async()=>{
-  try{
-    const result=await fetch('/api/language',{method:'POST',headers:{'X-Language':language.value}})
-    if(!result.ok)throw Error()
-    location.reload()
-  }catch{
-    language.value=document.documentElement.lang
-    alert(tr('无法保存语言设置'))
+const languages=$('#languages')
+for(const button of languages.children){
+  const selected=button.lang===document.documentElement.lang
+  button.setAttribute('aria-pressed',selected)
+  if(selected)language.querySelector('span').textContent=button.textContent
+  button.onclick=async()=>{
+    languages.hidePopover()
+    if(selected)return
+    try{
+      const response=await fetch('/api/language',{method:'POST',headers:{'X-Language':button.lang}})
+      if(!response.ok)throw Error()
+      location.reload()
+    }catch{alert(tr('无法保存语言设置'))}
   }
 }
+languages.onbeforetoggle=e=>{
+  if(e.newState!=='open')return
+  const box=language.getBoundingClientRect()
+  languages.style.left=Math.max(8,Math.min(innerWidth-164,box.left-8))+'px'
+  languages.style.top=(box.top>115?box.top-99:box.bottom+6)+'px'
+}
+window.addEventListener('resize',()=>languages.hidePopover())
 if(window.chrome?.webview && new URLSearchParams(location.search).has('desktop')){
   document.body.classList.add('desktop')
   import('/wails/runtime.js').then(()=>{
