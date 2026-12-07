@@ -461,7 +461,7 @@ function parts(n,i=index){
   const unit=resources[i][3]
   if(unit==='B/s'){
     const key=i===5||i===6?'Network':'Disk'
-    const selected=window.rateSettings?.[key].find(u=>u.Label===rateSettings.current[key])
+    const selected=window.rateSettings?.[key]?.find(u=>u.Label===rateSettings.current[key])
     if(selected?.Divisor){
       const value=n/selected.Divisor
       return [value>0&&value<0.01?'<0.01':value.toFixed(value>=1000||!value?0:value>=10?1:2),selected.Label]
@@ -470,11 +470,31 @@ function parts(n,i=index){
     const value=n/1024**level
     return [value.toFixed(value>=100||!level?0:1),['B/s','KiB/s','MiB/s','GiB/s'][level]]
   }
-  return [n.toFixed(unit==='°C'?0:1),unit]
+  if(unit==='°C'){
+    const tUnit=window.rateSettings?.current?.Temp||'°C'
+    if(tUnit==='°F') return [Math.round(n*9/5+32).toString(),'°F']
+    if(tUnit==='K') return [Math.round(n+273.15).toString(),'K']
+    return [n.toFixed(0),'°C']
+  }
+  if(unit==='W'){
+    const pUnit=window.rateSettings?.current?.Power||'W'
+    if(pUnit==='mW') return [Math.round(n*1000).toString(),'mW']
+    return [n.toFixed(1),'W']
+  }
+  return [n.toFixed(1),unit]
 }
 const format=(n,i)=>parts(n,i).join('')
 const clock=s=>time(s.UnixMS/1000)
-const gib=n=>(n/2**30).toFixed(1)+' GiB'
+function formatMemoryBytes(bytes){
+  if(!valid(bytes))return '—'
+  const selected=window.rateSettings?.Memory?.find(u=>u.Label===rateSettings.current.Memory)
+  if(selected?.Divisor){
+    const value=bytes/selected.Divisor
+    return (value>0&&value<0.01?'<0.01':value.toFixed(value>=1000||!value?0:value>=10?1:2))+' '+selected.Label
+  }
+  if(bytes>=2**30)return (bytes/2**30).toFixed(1)+' GiB'
+  return (bytes/2**20).toFixed(1)+' MiB'
+}
 const cpuText=p=>p?.Valid?p.Value.toFixed(2)+'%':'—'
 function plot(values,max,color,large=false){
   const width=large?1000:300,height=large?200:28
@@ -753,7 +773,7 @@ async function showRows(s){
     item.querySelector('.rank-meter div').style.transform='scaleX('+(valid(v)&&maximum?Math.min(1,v/maximum):0)+')'
     const result=item.querySelector('strong')
     if(!valid(v))result.textContent=row.Count===0?tr('已退出'):memoryRows()&&row.TID?tr('进程共享'):'—'
-    else if(memoryRows())result.textContent=v.toFixed(1)+' MiB'
+    else if(memoryRows())result.textContent=formatMemoryBytes(row.Bytes)
     else if(valueField==='ThreadCount')result.textContent=v.toLocaleString()
     else if(['IORead','IOWrite','Download','Upload'].includes(valueField))result.textContent=parts(v,valueField==='Download'||valueField==='Upload'?5:3).join(' ')
     else result.textContent=v.toFixed(row.TID?3:2)+'%'
@@ -841,7 +861,7 @@ function readout(){
   bubble.style.top=Math.max(6,rect.top-32)+'px'
   bubble.textContent=clock(s)
   const gpu=index===1||index===7||index===8
-  let context=gpu?r?.GPUName:index===2&&r?.MemoryTotal?gib(r.MemoryUsed)+' / '+gib(r.MemoryTotal):''
+  let context=gpu?r?.GPUName:index===2&&r?.MemoryTotal?formatMemoryBytes(r.MemoryUsed)+' / '+formatMemoryBytes(r.MemoryTotal):''
   if(index===1&&gpuCards.length)context=gpuButton.textContent
   if(index===9) context='CPU Package 0'
   if(index===10) context=tr('ACPI 最高热区')

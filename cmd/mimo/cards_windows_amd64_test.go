@@ -73,11 +73,20 @@ func TestDeckUsesSelectedAdapter(t *testing.T) {
 func TestTrayRateUnits(t *testing.T) {
 	old := dashboardUnits.current
 	defer func() { dashboardUnits.current = old }()
-	dashboardUnits.current = rateUnits{"MB/s", "Mbps"}
+	dashboardUnits.current = rateUnits{Disk: "MB/s", Network: "Mbps", Memory: "GB", Temp: "°F", Power: "mW"}
 	v := 1e6
-	cards := makeCards([]backend.ResourceFrame{{Resources: &monitor.ResourceSample{ReadBPS: &v, ReceiveBPS: &v, SendBPS: &v}}})
+	temp, power := 50.0, 12.5
+	used, total := uint64(4e9), uint64(16e9)
+	cards := makeCards([]backend.ResourceFrame{{Resources: &monitor.ResourceSample{
+		ReadBPS: &v, ReceiveBPS: &v, SendBPS: &v,
+		MemoryUsed: &used, MemoryTotal: &total,
+		GPUName: "GPU", TemperatureC: &temp, PowerW: &power,
+	}}})
 	if cards[4].primary != "1.00 MB/s" || cards[5].primary != "8.00 Mbps" || cards[5].details[2][1] != "8.00 Mbps" || cards[5].values[0] != 2e6 {
 		t.Fatal(cards[4], cards[5])
+	}
+	if cards[2].secondary != "4.0 / 16.0 GB" || cards[3].details[1][1] != "122.0 °F" || cards[3].details[2][1] != "12500 mW" {
+		t.Fatal(cards[2], cards[3])
 	}
 }
 

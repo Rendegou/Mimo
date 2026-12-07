@@ -126,6 +126,9 @@ copyMCP.onclick=async()=>{
 }
 
 const rateButtons=settings.querySelectorAll('[data-rate]')
+if(window.hostOS!=='windows'){
+  settings.querySelectorAll('[data-windows-only]').forEach(el=>{el.hidden=true})
+}
 function refreshUnits(busy=false){
   for(const group of rateButtons){
     for(const b of group.children){
@@ -140,7 +143,11 @@ async function setUnit(key,label){
   refreshUnits(true)
   settingsMessage('')
   try{
-    const response=await fetch('/api/units',{method:'POST',headers:{'X-Mimo-Disk':next.Disk,'X-Mimo-Network':next.Network}})
+    const headers={'X-Mimo-Disk':next.Disk,'X-Mimo-Network':next.Network}
+    if(next.Memory)headers['X-Mimo-Memory']=next.Memory
+    if(next.Temp)headers['X-Mimo-Temp']=next.Temp
+    if(next.Power)headers['X-Mimo-Power']=next.Power
+    const response=await fetch('/api/units',{method:'POST',headers})
     if(!response.ok)throw Error()
     rateSettings.current=next
     render()
@@ -150,7 +157,9 @@ async function setUnit(key,label){
 if(window.rateSettings){
   for(const group of rateButtons){
     const key=group.dataset.rate
-    for(const unit of rateSettings[key]){
+    const options=rateSettings[key]
+    if(!options){group.closest('.setting-line').hidden=true;continue}
+    for(const unit of options){
       const b=document.createElement('button')
       b.value=unit.Label
       b.textContent=b.value==='auto'?tr('自动'):b.value

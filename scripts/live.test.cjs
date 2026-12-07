@@ -315,6 +315,7 @@ function createHarness(fetchImpl, opts = {}) {
     tr: s => s,
     hostOS: 'windows',
     historyLimit: opts.historyLimit,
+    rateSettings: opts.rateSettings,
     watched: [],
     watchKey: t => JSON.stringify([t.Name, t.PID, t.TID, t.Created]),
     threadDialog: { open: false },
@@ -341,7 +342,7 @@ function createHarness(fetchImpl, opts = {}) {
     vm.runInContext(src, context, { filename: f })
   }
   const api = vm.runInContext(`({
-    poll, render, lock, resume, setFace, selectField, findPeaks, bucketMax, buildPeaksMenu, openProcessDetail,
+    poll, render, lock, resume, setFace, selectField, findPeaks, bucketMax, buildPeaksMenu, openProcessDetail, parts, formatMemoryBytes,
     getState: () => ({
       frames, visible, chosen, hover, paused, lockedSeq, lockedExpired,
       connected, renderError, span, rank, valueField, orderBy,
@@ -651,4 +652,27 @@ test('process detail modal handles running, reveal, exited and legacy 404 fallba
   await new Promise(r => setImmediate(r))
   assert.equal(h.byId.get('proc-badge').hidden, true)
   assert.equal(h.byId.get('proc-note').textContent, '当前版本后端暂不支持进程路径查询')
+})
+
+test('all non-percentage unit conversions work for disk, network, memory, temp and power', async () => {
+  const rateSettings = {
+    current: { Disk: 'GB/s', Network: 'Kbps', Memory: 'GB', Temp: '°F', Power: 'mW' },
+    Disk: [{ Label: 'auto', Divisor: 0 }, { Label: 'GB/s', Divisor: 1e9 }],
+    Network: [{ Label: 'auto', Divisor: 0 }, { Label: 'Kbps', Divisor: 125 }],
+    Memory: [{ Label: 'auto', Divisor: 0 }, { Label: 'GB', Divisor: 1e9 }],
+    Temp: [{ Label: '°C', Divisor: 0 }, { Label: '°F', Divisor: 0 }, { Label: 'K', Divisor: 0 }],
+    Power: [{ Label: 'W', Divisor: 1 }, { Label: 'mW', Divisor: 1e-3 }]
+  }
+  const h = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: 0 }, Samples: [] } }
+  }), { rateSettings })
+  assert.deepEqual(Array.from(h.api.parts(2.5e9, 3)), ['2.50', 'GB/s'])
+  assert.deepEqual(Array.from(h.api.parts(250, 5)), ['2.00', 'Kbps'])
+  assert.deepEqual(Array.from(h.api.parts(50, 7)), ['122', '°F'])
+  assert.deepEqual(Array.from(h.api.parts(14.3, 8)), ['14300', 'mW'])
+  assert.equal(h.api.formatMemoryBytes(2.5e9), '2.50 GB')
+
+  rateSettings.current.Temp = 'K'
+  assert.deepEqual(Array.from(h.api.parts(27, 10)), ['300', 'K'])
 })

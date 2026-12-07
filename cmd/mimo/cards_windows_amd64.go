@@ -95,15 +95,21 @@ func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 		}
 	}
 	if r != nil {
+		units := dashboardUnits.get()
+		disk, _ := findUnit(diskUnits, units.Disk)
+		network, _ := findUnit(networkUnits, units.Network)
+		mem, _ := findUnit(memoryUnits, units.Memory)
+		tempUnit, _ := findUnit(tempUnits, units.Temp)
+		powerUnit, _ := findUnit(powerUnits, units.Power)
 		if r.MemoryTotal != nil && r.MemoryUsed != nil {
 			cards[2].primary = fmt.Sprintf("%.1f%%", cards[2].values[len(frames)-1])
-			cards[2].secondary = fmt.Sprintf("%.1f / %.1f GiB", float64(*r.MemoryUsed)/(1<<30), float64(*r.MemoryTotal)/(1<<30))
+			cards[2].secondary = mem.formatMemoryPair(*r.MemoryUsed, *r.MemoryTotal)
 		}
 		for i, p := range r.MemoryTop {
 			if i >= 3 {
 				break
 			}
-			cards[2].details[i] = [2]string{p.Name, fmt.Sprintf("%.0f MiB", float64(p.Bytes)/(1<<20))}
+			cards[2].details[i] = [2]string{p.Name, mem.formatMemory(p.Bytes)}
 		}
 		name, temp, power := r.GPUName, r.TemperatureC, r.PowerW
 		if gpuID != "" {
@@ -129,10 +135,7 @@ func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 			cards[3].primary = number(&value, "%")
 		}
 		cards[3].secondary = tr("GPU 使用率")
-		cards[3].details = [3][2]string{{name, ""}, {tr("温度"), number(temp, " °C")}, {tr("功耗"), number(power, " W")}}
-		units := dashboardUnits.get()
-		disk, _ := findUnit(diskUnits, units.Disk)
-		network, _ := findUnit(networkUnits, units.Network)
+		cards[3].details = [3][2]string{{name, ""}, {tr("温度"), tempUnit.formatTemp(temp)}, {tr("功耗"), powerUnit.formatPower(power)}}
 		cards[4].primary = disk.formatRate(r.ReadBPS)
 		cards[4].secondary = tr("读取")
 		cards[4].details = [3][2]string{{tr("写入"), disk.formatRate(r.WriteBPS)}, {tr("读取峰值"), disk.formatRate(peaks[0])}, {tr("写入峰值"), disk.formatRate(peaks[1])}}

@@ -61,7 +61,14 @@ func registerLanguage(mux *http.ServeMux) {
 			w.Write([]byte("{}"))
 		}
 		w.Write([]byte(";window.rateSettings="))
-		json.NewEncoder(w).Encode(map[string]any{"current": dashboardUnits.get(), "Disk": diskUnits, "Network": networkUnits})
+		json.NewEncoder(w).Encode(map[string]any{
+			"current": dashboardUnits.get(),
+			"Disk":    diskUnits,
+			"Network": networkUnits,
+			"Memory":  memoryUnits,
+			"Temp":    tempUnits,
+			"Power":   powerUnits,
+		})
 		w.Write([]byte(";window.historyLimit=" + strconv.Itoa(monitor.HistorySize) + ";"))
 	})
 	mux.HandleFunc("POST /api/language", func(w http.ResponseWriter, r *http.Request) {
