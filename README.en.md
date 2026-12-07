@@ -12,6 +12,12 @@ Mimo samples system activity once a second and keeps five minutes of charts and 
 
 *Sample data. At 10:22:55, CPU usage reached 84%. Code.exe accounted for 39.06% of total CPU capacity.*
 
+## Windows tray cards
+
+Click Mimo in the notification area, then scroll or use the arrow keys to browse Overview, CPU, Memory, GPU, Disk and Network. Click a preview to switch cards. Click the center card or press **Enter** to open the dashboard. **Esc** dismisses the cards.
+
+<p align="center"><img src="docs/tray-overview.png" width="32%" alt="System overview and live CPU trend"> <img src="docs/tray-cpu.png" width="32%" alt="CPU usage and top processes"> <img src="docs/tray-gpu.png" width="32%" alt="GPU model, temperature and power"></p>
+
 ## Get started
 
 Check [Releases](https://github.com/Rendegou/threadsmonitor/releases) first. If no release is available, sign in to GitHub, open a successful [Desktop Release run](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml) and download your platform's package under **Artifacts**. Extract the archive. Test builds expire, so you can also [build from source](#build-from-source).
@@ -22,7 +28,7 @@ Check [Releases](https://github.com/Rendegou/threadsmonitor/releases) first. If 
 | macOS Apple Silicon / Intel | `Mimo-darwin-arm64` / `Mimo-darwin-amd64` | Extract the inner ZIP and open `Mimo.app`. Ad hoc signed, without Apple notarization. |
 | Linux x64 | `Mimo-linux-amd64` | Extract the tar.gz and run `./Mimo` in a desktop session. Requires GTK 4 and WebKitGTK 6.0. |
 
-**On Windows**, look in the notification area, including hidden icons. Click Mimo, scroll through resource cards and click the center card to open the dashboard. Closing the window keeps sampling active. Right-click the tray icon to quit. On macOS and Linux the dashboard opens directly and closing it quits Mimo.
+**On Windows**, look in the notification area, including hidden icons. Closing the window keeps sampling active. Right-click the tray icon to quit. On macOS and Linux the dashboard opens directly and closing it quits Mimo.
 
 **Update or remove** the portable Windows app by quitting and replacing or deleting the EXE. Disable launch at login before moving it, then enable it again at the new location. Before removing Mimo, switch off launch at login and MCP if enabled. Preferences, WebView cache and watch lists may remain in your user profile.
 

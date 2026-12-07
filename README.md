@@ -12,6 +12,12 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 
 *图中使用示例数据。10:22:55 的 CPU 占用达到 84%，其中 Code.exe 占整机 CPU 的 39.06%。*
 
+## Windows 托盘卡片
+
+单击右下角的 Mimo 图标，用滚轮或方向键切换系统总览、CPU、内存、GPU、磁盘和网络。点击上下预览可切换卡片，点击中间卡片或按 **Enter** 打开主窗口，按 **Esc** 收起卡片。
+
+<p align="center"><img src="docs/tray-overview.png" width="32%" alt="系统总览和 CPU 实时趋势"> <img src="docs/tray-cpu.png" width="32%" alt="CPU 占用和进程排行"> <img src="docs/tray-gpu.png" width="32%" alt="显卡型号、温度和功耗"></p>
+
 ## 下载与启动
 
 优先查看 [Releases](https://github.com/Rendegou/threadsmonitor/releases)。如果尚无发布版本，登录 GitHub，打开 [Desktop Release](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml)，选择一次成功的运行，从页面底部 **Artifacts** 下载对应平台的测试包并解压。测试包有保留期限，也可[从源码构建](#从源码构建)。
@@ -22,7 +28,7 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 | macOS Apple Silicon / Intel | `Mimo-darwin-arm64` / `Mimo-darwin-amd64` | 解压内层 ZIP，打开 `Mimo.app`。目前仅临时签名，未经 Apple 公证 |
 | Linux x64 | `Mimo-linux-amd64` | 解开 tar.gz，在图形会话运行 `./Mimo`。需要 GTK 4 和 WebKitGTK 6.0 |
 
-**Windows 首次启动** 后看右下角通知区域，包括折叠的图标。单击 Mimo，滚轮切换资源卡片，点击中间卡片打开仪表盘。关掉主窗口后继续采样，右键托盘图标选择退出才会停止。macOS 和 Linux 直接打开仪表盘，关窗退出。
+**Windows 首次启动** 后看右下角通知区域，包括折叠的图标。关掉主窗口后继续采样，右键托盘图标选择退出才会停止。macOS 和 Linux 直接打开仪表盘，关窗退出。
 
 **更新与移除**　Windows 版免安装。退出后替换 EXE 即可更新。删除前如已开启自启动或 MCP，请先在设置中关闭，再退出并删除 EXE。语言与单位偏好、WebView 缓存和关注列表可留在当前用户目录。移动 EXE 前请关闭自启动，在新位置重新开启。
 
