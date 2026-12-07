@@ -1,7 +1,6 @@
 package monitor
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -15,7 +14,7 @@ import (
 func TestTraceLayout(t *testing.T) {
 	var e traceEvent
 	var n networkTrace
-	if unsafe.Offsetof(e.Length) != 86 || unsafe.Offsetof(e.Data) != 96 || unsafe.Offsetof(e.Context) != 104 || unsafe.Offsetof(n.log.Callback) != 432 || unsafe.Offsetof(n.props.Name) != 120 {
+	if unsafe.Offsetof(e.Length) != 86 || unsafe.Offsetof(e.Data) != 96 || unsafe.Offsetof(e.Context) != 104 || unsafe.Offsetof(n.log.Callback) != 424 || unsafe.Offsetof(n.log.Context) != 440 || unsafe.Offsetof(n.props.Name) != 120 {
 		t.Fatal("Incorrect ETW layout")
 	}
 }
@@ -35,9 +34,6 @@ func TestNetworkTrace(t *testing.T) {
 	})
 	defer func() { netCallback = original }()
 	if err := n.start(); err != nil {
-		if errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
-			t.Fatal(err)
-		}
 		t.Fatal(err)
 	}
 	defer n.stop()
@@ -57,6 +53,11 @@ func TestNetworkTrace(t *testing.T) {
 	data := make(map[uint32]traffic)
 	for i := 0; i < 16; i++ {
 		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-n.done:
+			t.Fatalf("ProcessTrace stopped with code %d", n.processCode)
+		default:
+		}
 		if n.drain(data) {
 			v := data[uint32(os.Getpid())]
 			totals.tx += v.tx

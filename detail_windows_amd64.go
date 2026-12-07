@@ -107,6 +107,14 @@ func (r *ResourceSampler) collectDetail(s *ResourceSample, now time.Time) {
 		s.NetworkState = "warming"
 		return
 	}
+	select {
+	case <-d.trace.done:
+		d.trace.stop()
+		d.netFailure = "unavailable"
+		s.NetworkState = d.netFailure
+		return
+	default:
+	}
 	d.elapsed = now.Sub(d.lastNet).Seconds()
 	d.lastNet = now
 	if !d.trace.drain(d.traffic) || d.elapsed <= 0 || d.elapsed >= 2 || r.threadTotal == 0 {

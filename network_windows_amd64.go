@@ -31,7 +31,7 @@ type traceLog struct {
 	File, Name     *uint16
 	_              [12]byte
 	Mode           uint32
-	_              [96 + 280]byte // EVENT_TRACE and TRACE_LOGFILE_HEADER
+	_              [88 + 280]byte // EVENT_TRACE and TRACE_LOGFILE_HEADER
 	BufferCallback uintptr
 	_              [16]byte
 	Callback       uintptr
@@ -67,13 +67,13 @@ var (
 
 type traffic struct{ rx, tx, first uint64 }
 type networkTrace struct {
-	session, consumer uintptr
-	log               traceLog
-	props             traceProperties
-	done              chan struct{}
-	mu                sync.Mutex
-	byPID             map[uint32]traffic
-	lost              uint32
+	session, consumer, processCode uintptr
+	log                            traceLog
+	props                          traceProperties
+	done                           chan struct{}
+	mu                             sync.Mutex
+	byPID                          map[uint32]traffic
+	lost                           uint32
 }
 
 func networkEvent(e *traceEvent) uintptr {
@@ -140,7 +140,7 @@ func (n *networkTrace) start() error {
 	n.done = make(chan struct{})
 	go func() {
 		defer close(n.done)
-		processTrace.Call(uintptr(unsafe.Pointer(&consumer)), 1, 0, 0)
+		n.processCode, _, _ = processTrace.Call(uintptr(unsafe.Pointer(&consumer)), 1, 0, 0)
 	}()
 	return nil
 }
