@@ -20,14 +20,14 @@ go doc threadsmonitor/backend.Service
 go doc threadsmonitor/backend.View
 ```
 
-[可运行示例](examples/backend/main_windows_amd64.go) 在约三秒内完成启动、订阅、增量读取、冻结、关闭面板、按序号找回最高点和退出。只打印统计摘要。示例的十秒超时和三帧退出只用于演示，正式应用传入应用生命周期的上下文。
+[可运行示例](../../examples/backend/main_windows_amd64.go) 在约三秒内完成启动、订阅、增量读取、冻结、关闭面板、按序号找回最高点和退出。只打印统计摘要。示例的十秒超时和三帧退出只用于演示，正式应用传入应用生命周期的上下文。
 
 | 实现位置 | 负责内容 |
 | --- | --- |
-| [服务与订阅](backend/service_windows_amd64.go) | 启动、状态、合并通知、取消、停止 |
-| [前端数据和查询](backend/view_windows_amd64.go) | 快照、增量更新、榜单、百分比、历史选择、峰值、导出 |
-| [生命周期测试](backend/service_windows_amd64_test.go) | 真实采样、慢读者、并发取消、无订阅时的分配检查 |
-| [视图测试](backend/view_windows_amd64_test.go) | 数据有效性、过期、冻结、峰值与导出边界 |
+| [服务与订阅](../../backend/service_windows_amd64.go) | 启动、状态、合并通知、取消、停止 |
+| [前端数据和查询](../../backend/view_windows_amd64.go) | 快照、增量更新、榜单、百分比、历史选择、峰值、导出 |
+| [生命周期测试](../../backend/service_windows_amd64_test.go) | 真实采样、慢读者、并发取消、无订阅时的分配检查 |
+| [视图测试](../../backend/view_windows_amd64_test.go) | 数据有效性、过期、冻结、峰值与导出边界 |
 
 ## 2. 服务和窗口各自的生命周期
 

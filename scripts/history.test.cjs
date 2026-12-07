@@ -2,7 +2,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const vm=require('node:vm')
-const src=fs.readFileSync(require.resolve('../kubai-studio/history.js'),'utf8')
+const src=fs.readFileSync(require.resolve('../cmd/mimo/web/history.js'),'utf8')
 test('five minutes of rankings survive compression, random seeks and export',async()=>{
  const {archiveRows,fullFrame,archives}=vm.runInNewContext(src+';({archiveRows,fullFrame,archives})',{CompressionStream,DecompressionStream,Blob,Response})
  const history=Array.from({length:300},(_,i)=>({

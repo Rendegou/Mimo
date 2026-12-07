@@ -1,9 +1,8 @@
-// Run with go run ./kubai-studio. The loopback preview is opt-in.
+// Run with go run ./cmd/mimo. The loopback preview is opt-in.
 package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -17,10 +16,10 @@ import (
 
 	monitor "threadsmonitor"
 	"threadsmonitor/backend"
+	"threadsmonitor/cmd/mimo/web"
 )
 
-//go:embed mimo.png live.html settings.js history.js common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
-var assets embed.FS
+var assets = web.Assets
 
 var networkHelper func(string)
 var registerRelay func(*http.ServeMux, *backend.Dashboard)

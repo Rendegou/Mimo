@@ -14,3 +14,10 @@
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local credentials and user exports
+mcp.key
+Mimo-*.json
+*.prof
+*.pprof
+node_modules/

@@ -1,7 +1,7 @@
 # Regenerate the checked-in PE resources with Go and PowerShell 7.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$dir = Join-Path $PSScriptRoot '../kubai-studio'
+$dir = Join-Path $PSScriptRoot '../cmd/mimo'
 $images = foreach ($size in 16,20,24,32,40,48,64,128,256,1024) {
     $bmp = [Drawing.Bitmap]::new($size,$size)
     $g = [Drawing.Graphics]::FromImage($bmp)
@@ -43,7 +43,7 @@ $images = foreach ($size in 16,20,24,32,40,48,64,128,256,1024) {
         $bmp.Dispose()
         continue
     }
-    if ($size -eq 256) {$bmp.Save((Join-Path $dir 'mimo.png'),[Drawing.Imaging.ImageFormat]::Png)}
+    if ($size -eq 256) {$bmp.Save((Join-Path $dir 'web/mimo.png'),[Drawing.Imaging.ImageFormat]::Png)}
     $stream = [IO.MemoryStream]::new()
     $bmp.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
     [pscustomobject]@{Size=$size;Data=$stream.ToArray()}

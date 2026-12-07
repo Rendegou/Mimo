@@ -1,0 +1,18 @@
+name: 功能建议
+description: 描述希望 Mimo 帮你解决的监控场景
+title: "[Feature] "
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 在什么平台、什么时候遇到困难？现在如何处理？
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 希望看到的结果
+      description: 写出你希望完成的操作和判断功能可用的标准。
+    validations:
+      required: true

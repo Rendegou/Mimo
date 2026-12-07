@@ -1,7 +1,9 @@
-<p align="center"><img src="kubai-studio/mimo.png" width="80" alt="Mimo"></p>
+<p align="center"><img src="cmd/mimo/web/mimo.png" width="80" alt="Mimo"></p>
 <h1 align="center">Mimo</h1>
 <p align="center">刚才电脑卡了一下，哪个进程在忙？</p>
 <p align="center"><a href="#下载与启动">下载与启动</a> · <a href="#回看一次卡顿">回看一次卡顿</a> · <a href="#本机-mcp-接入">AI 接入</a> · <a href="#从源码构建">从源码构建</a></p>
+
+[![跨平台构建](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml)
 
 Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内存里保留最近五分钟的曲线和排行榜。即使负载已经回落，你仍可以点回峰值，查看当时占用最高的进程和线程。
 
@@ -15,7 +17,7 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 
 | 平台 | 测试包 | 启动方式 |
 | --- | --- | --- |
-| Windows x64 | `ThreadsMonitor-windows-amd64` | 将 `Mimo.exe` 放在固定目录，双击运行。需要 WebView2 Runtime |
+| Windows x64 | `Mimo-windows-amd64` | 将 `Mimo.exe` 放在固定目录，双击运行。需要 WebView2 Runtime |
 | macOS Apple Silicon / Intel | `Mimo-darwin-arm64` / `Mimo-darwin-amd64` | 解压内层 ZIP，打开 `Mimo.app`。目前仅临时签名，未经 Apple 公证 |
 | Linux x64 | `Mimo-linux-amd64` | 解开 tar.gz，在图形会话运行 `./Mimo`。需要 GTK 4 和 WebKitGTK 6.0 |
 
@@ -68,70 +70,32 @@ Go 版本见 [go.mod](go.mod)。桌面端使用 Wails v3，HTML、CSS、JavaScri
 go test -count=1 ./...
 go vet ./...
 New-Item -ItemType Directory -Force .\bin\desktop | Out-Null
-go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\desktop\Mimo.exe ./kubai-studio
+go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\desktop\Mimo.exe ./cmd/mimo
 .\bin\desktop\Mimo.exe
 ```
 
 普通启动默认不开端口。仅开发预览时传入 `-port 18761`，访问[本机页面](http://127.0.0.1:18761/live.html)。该端口可以访问本机采样与设置，日常使用请省略。MCP 使用独立端口。
 
-macOS 需 Xcode 命令行工具。Linux 需 GTK 4、WebKitGTK 6.0 和 X11 开发包。在目标系统运行 `go build -tags production -trimpath -o Mimo ./kubai-studio`。Ubuntu 24.04 如遇 `bwrap: setting up uid map: Permission denied`，参见[构建工作流](.github/workflows/release.yml)中针对固定应用路径的 AppArmor 配置。
+macOS 需 Xcode 命令行工具。Linux 需 GTK 4、WebKitGTK 6.0 和 X11 开发包。在目标系统运行 `go build -tags production -trimpath -o Mimo ./cmd/mimo`。Ubuntu 24.04 如遇 `bwrap: setting up uid map: Permission denied`，参见[构建工作流](.github/workflows/release.yml)中针对固定应用路径的 AppArmor 配置。
 
-手动运行工作流生成各平台测试包。推送 `v*` 标签才会在构建通过后创建 GitHub Release，附 SHA-256 校验文件。普通分支推送不会发布版本。
+提交到 `main`、向 `main` 发起 PR 或手动运行工作流时会检查并打包各平台版本。推送 `v*` 标签才会在构建通过后创建 GitHub Release，附 SHA-256 校验文件。普通分支推送不会发布版本。
 
-<details>
-<summary>命令行采集、性能复测与工程文档</summary>
+## 项目导航
 
-## 命令行快速开始
-
-在 Windows x64 上使用 Go 1.26 或更新版本和 PowerShell 7。从仓库根目录执行：
-
-```powershell
-New-Item -ItemType Directory -Force .\bin | Out-Null
-go build -trimpath -ldflags '-s -w' -o .\bin\ ./cmd/...
-.\bin\threadsmonitor.exe -duration 15s -show
-```
-
-省略 `-duration` 会持续运行，按 Ctrl+C 停止。`-show` 会在退出前打印最近五分钟的最高值和该时刻的进程榜。默认只保留内存历史。两次采样之间启动又退出的进程可能漏过，首次采样用于建立基线。
-
-运行测试和桌面接入示例：
-
-```powershell
-go test -count=1 ./...
-go vet ./...
-go run ./examples/backend
-```
-
-## 采集与桌面接入
-
-- 采集器优先使用 Process V2 批量读取，启动时校验读数，必要时回退到标准 NT 快照。切换来源时重建基线。实现细节见[采样核心与 MyGo 接入](06-采样核心与MyGo接入.md)。
-- `backend.Service` 提供快照、增量订阅、历史锁定、峰值查询和按需导出。托盘快窗和主窗口可以共享同一个采集实例。见[前端接入与示例](13-前端接入与Agent交接.md)。
-- 各候选采集路径的取舍见[全进程 CPU 采集实测](09-全进程CPU采集实测.md)，窗口和托盘设计见[窗口设计记录](04-Magpie与窗口设计.md)，其他实验按编号保存在仓库根目录。
-
-## 性能复测
-
-[最近一轮半小时实测](12-三毫秒目标与滚动窗口复测.md)中，采集器平均消耗 **4.028 ms CPU/s**，私有驻留峰值 **3.75 MiB**。1,741 个滚动一分钟窗口中有 24 个超过 5 ms CPU/s，最差为 5.469 ms CPU/s。数据来自一台机器上的命令行版本，不能代表桌面版开销。
-
-用同一套工具重跑：
-
-```powershell
-$run = Join-Path $PWD ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-.\bin\threadsmonitor.exe -duration 30m -measure $run -verify .\bin\verifycoverage.exe
-.\scripts\Summarize-Run.ps1 -Directory $run
-```
-
-测量输出为匿名计数。覆盖验证器临时通过本机管道接收 PID 集合，输出不会保存进程名或 PID 清单。仓库中的报告保留复测摘要与方法，原始逐秒记录按机器单独生成。
-
-Windows 扩展采集器的对照测试可用 `$env:MIMO_COST='1'` 配合 `go test -v -count=1 -run '^TestLocalCost$' .`。结果只包含采集器。网络状态为 `denied` 时不能用该组估算追踪成本。
-
-</details>
+| 入口 | 内容 |
+| --- | --- |
+| [桌面客户端](cmd/mimo) · [仪表盘](cmd/mimo/web) | Wails 窗口、托盘、设置、MCP 与嵌入式页面 |
+| [采集核心](internal/monitor) · [跨平台后端](backend) | 系统计数器、时间序列、进程归因和订阅接口 |
+| [文档索引](docs/README.md) · [性能复测](docs/measurement.md) | 命令行工具、测量口径、历史测试和交互原型 |
+| [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/Rendegou/threadsmonitor/issues/new/choose) | 本地验证、提交说明和问题复现 |
 
 ## 设计与致谢
 
 - [Pranav @ThatsPranav 的 Sidebar sub menu](https://x.com/ThatsPranav/status/2091478053025468727) 提供了线程选择器的分层展开、弯折引导线与悬停动效参考。
 - Stella Peng [@abtste11a](https://x.com/abtste11a) 的 *Autumn Japan Travel Stack* 为托盘卡片的层级、上下预览和滚动切换提供了灵感。
-- [@wibus_wee](https://x.com/wibus_wee) 分享的侧栏设计提供了分组和悬停参考。动态图标使用 [Kubai Icons](https://icons.kubai.design)，见 [MIT 许可](kubai-studio/Kubai-LICENSE.txt)。
-- 深色界面的层次与色彩参考 Codex Windows 客户端。托盘与主窗口的分工参考 [Magpie](https://github.com/yetone/magpie) 和[项目设计记录](04-Magpie与窗口设计.md)。
-- 桌面窗口使用 [Wails v3](https://github.com/wailsapp/wails)，见 [MIT 许可](kubai-studio/Wails-LICENSE.txt)。
+- [@wibus_wee](https://x.com/wibus_wee) 分享的侧栏设计提供了分组和悬停参考。动态图标使用 [Kubai Icons](https://icons.kubai.design)，见 [MIT 许可](cmd/mimo/web/Kubai-LICENSE.txt)。
+- 深色界面的层次与色彩参考 Codex Windows 客户端。托盘与主窗口的分工参考 [Magpie](https://github.com/yetone/magpie) 和[项目设计记录](docs/research/04-Magpie与窗口设计.md)。
+- 桌面窗口使用 [Wails v3](https://github.com/wailsapp/wails)，见 [MIT 许可](cmd/mimo/web/Wails-LICENSE.txt)。
 - MCP 服务使用 [官方 Go SDK](https://github.com/modelcontextprotocol/go-sdk)。macOS 和 Linux 的系统指标使用 [gopsutil](https://github.com/shirou/gopsutil)。
 
-早期[交互原型](frontend-demos/index.html)、[三套界面探索](frontend-demos/directions.html)和[硬件视图](frontend-demos/hardware-cutaway.html)均使用模拟数据。
+早期[交互原型](docs/prototypes/concepts/index.html)、[三套界面探索](docs/prototypes/concepts/directions.html)和[硬件视图](docs/prototypes/concepts/hardware-cutaway.html)均使用模拟数据。

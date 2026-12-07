@@ -2,7 +2,10 @@ name: Desktop Release
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
@@ -20,28 +23,28 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go mod verify
-      - name: Verify history replay and export
-        run: node --test scripts/history.test.cjs
+      - name: Verify project links, history replay and export
+        run: node --test scripts/history.test.cjs scripts/paths.test.cjs
       - name: Verify native network attribution
         env:
           MIMO_NETWORK_TEST: "1"
-        run: go test -count=1 -v -run "^TestNetworkTrace$" .
+        run: go test -count=1 -v -run "^TestNetworkTrace$" ./internal/monitor
       - run: go test -count=1 ./...
       - run: go vet ./...
       - name: Build Wails desktop executable
         shell: pwsh
         run: |
-          go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o Mimo.exe ./kubai-studio
+          go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o Mimo.exe ./cmd/mimo
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash = (Get-FileHash Mimo.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  Mimo.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: ThreadsMonitor-windows-amd64
+          name: Mimo-windows-amd64
           path: |
             Mimo.exe
             SHA256SUMS.txt
-            kubai-studio/*-LICENSE.txt
+            cmd/mimo/web/*-LICENSE.txt
           if-no-files-found: error
 
   unix:
@@ -74,11 +77,11 @@ jobs:
         run: |
           test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
           go mod verify
-          go test -v -count=1 ./backend ./kubai-studio
-          go vet ./backend ./kubai-studio
+          go test -v -count=1 ./internal/monitor ./backend ./cmd/mimo/...
+          go vet ./internal/monitor ./backend ./cmd/mimo/...
           mkdir dist
           if [ "$RUNNER_OS" = Linux ]; then
-            go build -tags production -trimpath -ldflags '-s -w' -o Mimo ./kubai-studio
+            go build -tags production -trimpath -ldflags '-s -w' -o Mimo ./cmd/mimo
             # Allow WebKit's bubblewrap child to create a namespace on Ubuntu 24.04.
             # Scope the rule to this binary and keep the WebKit sandbox enabled.
             printf 'abi <abi/4.0>,\nprofile mimo-ci "%s/Mimo" flags=(unconfined) {\n  userns,\n}\n' "$PWD" | sudo apparmor_parser -r
@@ -90,15 +93,15 @@ jobs:
               sleep 3
               curl -fsS http://127.0.0.1:18761/api/threads | jq -e ".Rows | length > 0"
             '
-            tar czf "dist/Mimo-$TARGET.tar.gz" Mimo kubai-studio/mimo.png kubai-studio/*-LICENSE.txt
+            tar czf "dist/Mimo-$TARGET.tar.gz" Mimo cmd/mimo/web/mimo.png cmd/mimo/web/*-LICENSE.txt
           else
             mkdir -p Mimo.app/Contents/{MacOS,Resources} Mimo.iconset
-            go build -tags production -trimpath -ldflags '-s -w' -o Mimo.app/Contents/MacOS/Mimo ./kubai-studio
+            go build -tags production -trimpath -ldflags '-s -w' -o Mimo.app/Contents/MacOS/Mimo ./cmd/mimo
             cp scripts/Info.plist Mimo.app/Contents/
-            cp kubai-studio/*-LICENSE.txt Mimo.app/Contents/Resources/
+            cp cmd/mimo/web/*-LICENSE.txt Mimo.app/Contents/Resources/
             for n in 16 32 128 256 512; do
-              sips -z "$n" "$n" kubai-studio/mimo-1024.png --out "Mimo.iconset/icon_${n}x${n}.png"
-              sips -z "$((2*n))" "$((2*n))" kubai-studio/mimo-1024.png --out "Mimo.iconset/icon_${n}x${n}@2x.png"
+              sips -z "$n" "$n" cmd/mimo/mimo-1024.png --out "Mimo.iconset/icon_${n}x${n}.png"
+              sips -z "$((2*n))" "$((2*n))" cmd/mimo/mimo-1024.png --out "Mimo.iconset/icon_${n}x${n}@2x.png"
             done
             iconutil -c icns Mimo.iconset -o Mimo.app/Contents/Resources/Mimo.icns
             codesign --force --sign - Mimo.app
@@ -134,4 +137,4 @@ jobs:
         run: |
           $packages = @(Get-ChildItem -File Mimo-* | Sort-Object Name | ForEach-Object { $_.Name })
           foreach ($p in $packages) { "$((Get-FileHash $p).Hash.ToLowerInvariant())  $p" | Add-Content -Encoding ascii SHA256SUMS.txt }
-          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag --generate-notes @packages Mimo.exe SHA256SUMS.txt kubai-studio/Kubai-LICENSE.txt kubai-studio/Wails-LICENSE.txt
+          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag --generate-notes @packages Mimo.exe SHA256SUMS.txt cmd/mimo/web/Kubai-LICENSE.txt cmd/mimo/web/Wails-LICENSE.txt

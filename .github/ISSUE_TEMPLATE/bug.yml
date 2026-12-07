@@ -1,0 +1,32 @@
+name: 问题反馈
+description: 报告采样异常、界面故障或启动问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 请勿粘贴 MCP 密钥、未脱敏快照或包含私人进程名的截图。
+  - type: input
+    id: environment
+    attributes:
+      label: 平台与版本
+      placeholder: Windows 11 x64，Actions 构建号或提交 SHA
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现
+      description: 从启动开始，写出所选指标、时间范围和操作步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果和实际表现
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 性能问题请注明托盘或主窗口状态、测量工具和时长。GPU 问题可附型号与驱动版本。
