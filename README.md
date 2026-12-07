@@ -1,12 +1,37 @@
 # ThreadsMonitor
 
-ThreadsMonitor 是一个面向 Windows x64 的 CPU 回放工具。它每秒记录整机 CPU 占用和占用最高的五个可比较进程，在内存里保留最近五分钟。发生短时卡顿后，可以回看当时的采样和进程榜。
+ThreadsMonitor 是 Windows x64 上的系统监控和回放工具。Go 采集器每秒采样，最近五分钟保存在内存中。Wails v3 主窗口、原生托盘卡片和前端资源编译进同一个 EXE。
 
-目前可运行的是 Go 采集核心、命令行程序、覆盖验证器和桌面接入包。HTML 原型使用模拟数据，可离线体验。MyGo 桌面客户端、GPU 采集和系统分组归因仍处于设计阶段。
+## 桌面客户端
 
-## 快速开始
+从 [Releases](https://github.com/Rendegou/threadsmonitor/releases) 下载 `ThreadsMonitor.exe`，需要 Windows WebView2 Runtime。运行后单击通知区域图标，滚轮切换总览、CPU、内存、GPU、磁盘和网络，点击中间卡片打开仪表盘。关窗后继续采样，右键托盘可退出。
 
-在 Windows x64 上使用 Go 1.25 或更新版本和 PowerShell 7。从仓库根目录执行：
+- 选择资源、表盘和时间范围，拖动时间轴回看进程、线程、内存排名和采样质量。全部线程使用最新快照，可按名称、PID 或 TID 搜索。
+- 温度与功耗依赖驱动和硬件支持，不可用时显示横线。JSON 导出包含本机进程信息，分享前请检查。
+- 左下角切换简体中文和 English，选择保存在 `%APPDATA%\ThreadsMonitor\language`。演示原型保留原语言。
+- 默认不开放网络端口。仅在开发预览时用 `-port 18761` 启用 [本机页面](http://127.0.0.1:18761/live.html)。
+
+### 构建和发布
+
+使用 PowerShell 7 和 Go 1.26 或更新版本，无需 Node.js 或单独安装 Wails CLI。
+
+```powershell
+go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\ThreadsMonitor.exe ./kubai-studio
+.\bin\ThreadsMonitor.exe
+```
+
+在 [Windows Release](https://github.com/Rendegou/threadsmonitor/actions/workflows/release.yml) 手动运行可下载测试构件。推送 `v*` 标签时，测试、静态检查与编译通过后才会创建 GitHub Release，提供单文件 EXE、SHA-256 校验和及许可声明。
+
+### 设计与实现参考
+
+- Stella Peng [@abtste11a](https://x.com/abtste11a) 的 *Autumn Japan Travel Stack* 为托盘卡片的层级、上下预览和滚动切换提供了灵感。
+- [@wibus_wee](https://x.com/wibus_wee) 分享的侧栏设计提供了分组和悬停参考。动态图标使用 [Kubai Icons](https://icons.kubai.design)，见 [MIT 许可](kubai-studio/Kubai-LICENSE.txt)。
+- 深色界面的层次与色彩参考 Codex Windows 客户端。托盘与主窗口的分工参考 [Magpie](https://github.com/yetone/magpie) 和[项目设计记录](04-Magpie与窗口设计.md)。
+- 桌面窗口使用 [Wails v3](https://github.com/wailsapp/wails)，见 [MIT 许可](kubai-studio/Wails-LICENSE.txt)。
+
+## 命令行快速开始
+
+在 Windows x64 上使用 Go 1.26 或更新版本和 PowerShell 7。从仓库根目录执行：
 
 ```powershell
 New-Item -ItemType Directory -Force .\bin | Out-Null

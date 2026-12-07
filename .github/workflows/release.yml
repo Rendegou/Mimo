@@ -1,0 +1,56 @@
+name: Windows Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go mod verify
+      - run: go test -count=1 ./...
+      - run: go vet ./...
+      - name: Build Wails desktop executable
+        shell: pwsh
+        run: |
+          go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o ThreadsMonitor.exe ./kubai-studio
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash ThreadsMonitor.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ThreadsMonitor.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ThreadsMonitor-windows-amd64
+          path: |
+            ThreadsMonitor.exe
+            SHA256SUMS.txt
+            kubai-studio/*-LICENSE.txt
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ThreadsMonitor-windows-amd64
+      - name: Publish verified tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag --generate-notes ThreadsMonitor.exe SHA256SUMS.txt kubai-studio/Kubai-LICENSE.txt kubai-studio/Wails-LICENSE.txt

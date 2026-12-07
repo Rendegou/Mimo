@@ -1,0 +1,60 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+)
+
+//go:embed en.json
+var dictionary []byte
+var english atomic.Bool
+var translations map[string]string
+var languageFile string
+
+func loadLanguage() {
+	if err := json.Unmarshal(dictionary, &translations); err != nil {
+		panic(err)
+	}
+	if dir, err := os.UserConfigDir(); err == nil {
+		languageFile = filepath.Join(dir, "ThreadsMonitor", "language")
+		data, _ := os.ReadFile(languageFile)
+		english.Store(string(data) == "en")
+	}
+}
+
+func tr(key string) string {
+	if english.Load() && translations[key] != "" {
+		return translations[key]
+	}
+	return key
+}
+
+func registerLanguage(mux *http.ServeMux) {
+	mux.HandleFunc("GET /locale.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write([]byte("window.messages="))
+		if english.Load() {
+			w.Write(dictionary)
+		} else {
+			w.Write([]byte("{}"))
+		}
+	})
+	mux.HandleFunc("POST /api/language", func(w http.ResponseWriter, r *http.Request) {
+		lang := r.Header.Get("X-Language")
+		if lang != "en" && lang != "zh-CN" {
+			w.WriteHeader(400)
+			return
+		}
+		if languageFile == "" || os.MkdirAll(filepath.Dir(languageFile), 0700) != nil || os.WriteFile(languageFile, []byte(lang), 0600) != nil {
+			w.WriteHeader(500)
+			return
+		}
+		english.Store(lang == "en")
+		w.WriteHeader(204)
+	})
+}

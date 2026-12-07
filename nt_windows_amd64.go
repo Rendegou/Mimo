@@ -68,6 +68,12 @@ func (s *nativeSource) capture() ([]byte, error) {
 // walkProcesses skips the thread array. Discard the entire partial result
 // on a structural error. A malformed optional name only affects that row.
 func walkProcesses(buf []byte, visit func(pid uint32, created, cpu uint64, name []byte)) (uint32, error) {
+	return walkRecords(buf, func(pid uint32, created, cpu uint64, name, record []byte) {
+		visit(pid, created, cpu, name)
+	})
+}
+
+func walkRecords(buf []byte, visit func(pid uint32, created, cpu uint64, name, record []byte)) (uint32, error) {
 	var threads uint32
 	for len(buf) >= processHeaderSize {
 		next := int(binary.LittleEndian.Uint32(buf))
@@ -91,7 +97,7 @@ func walkProcesses(buf []byte, visit func(pid uint32, created, cpu uint64, name 
 			if id > 0xffffffff || int64(created) < 0 || int64(user) < 0 || int64(kernel) < 0 {
 				return 0, errors.New("invalid NT process ID or time")
 			}
-			visit(uint32(id), created, user+kernel, processNameBytes(buf[:size], endThreads))
+			visit(uint32(id), created, user+kernel, processNameBytes(buf[:size], endThreads), buf[:endThreads])
 		}
 		if next == 0 {
 			return threads, nil
