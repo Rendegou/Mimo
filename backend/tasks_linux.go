@@ -38,6 +38,9 @@ func tasks() []task {
 			continue
 		}
 		proc.pid = uint32(pid)
+		if data, err := os.ReadFile(base + "/io"); err == nil {
+			proc.io = parseIO(string(data))
+		}
 		rows = append(rows, proc)
 		threads, _ := os.ReadDir(base + "/task")
 		for _, t := range threads {
@@ -63,4 +66,20 @@ func physical(name string) bool {
 	}
 	_, err := os.Stat("/sys/block/" + name + "/device")
 	return err == nil
+}
+func parseIO(data string) *[2]uint64 {
+	var out [2]uint64
+	for i, label := range []string{"read_bytes: ", "write_bytes: "} {
+		_, tail, ok := strings.Cut("\n"+data, "\n"+label)
+		if !ok {
+			return nil
+		}
+		raw, _, _ := strings.Cut(tail, "\n")
+		value, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			return nil
+		}
+		out[i] = value
+	}
+	return &out
 }

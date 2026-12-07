@@ -123,3 +123,8 @@ func (d *Dashboard) RequestDetail(metric string) {
 		d.sensors.RequestDetail(metric)
 	}
 }
+func (d *Dashboard) AttachRelay(r *monitor.NetworkRelay) bool {
+	d.sensorMu.Lock()
+	defer d.sensorMu.Unlock()
+	return d.sensors != nil && d.sensors.AttachRelay(r)
+}

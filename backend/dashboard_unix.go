@@ -20,6 +20,7 @@ import (
 
 // Convert both platforms' CPU clocks to the same 100 ns units used by the UI.
 type task struct {
+	io                       *[2]uint64
 	pid                      uint32
 	tid, created, ticks, rss uint64
 	name                     string
@@ -29,6 +30,7 @@ type key struct {
 	tid, created uint64
 }
 type counters struct {
+	io                  map[key][2]uint64
 	at                  time.Time
 	total, idle         uint64
 	diskOK, netOK       bool
@@ -115,6 +117,14 @@ func (d *Dashboard) Watch(targets []m.WatchTarget, captured int64) []m.WatchValu
 		}
 		addProcess := func(pid uint32) {
 			add(s.ProcessDelta[pid])
+			if v, ok := s.ProcessIO[pid]; ok {
+				if out[i].IORead == nil {
+					out[i].IORead = new(float64)
+					out[i].IOWrite = new(float64)
+				}
+				*out[i].IORead += v[0]
+				*out[i].IOWrite += v[1]
+			}
 			if n, ok := s.ProcessThreads[pid]; ok {
 				if out[i].ThreadCount == nil {
 					out[i].ThreadCount = new(uint32)
@@ -204,6 +214,8 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 	rows := tasks()
 	now.ticks = make(map[key]uint64, len(rows))
 	snap := m.ThreadSnapshot{Total: total, CapturedMS: sm.UnixMS, Names: map[uint32]string{}, ProcessIDs: map[uint32]string{}, ProcessThreads: map[uint32]uint32{}, ProcessBytes: map[uint32]uint64{}, ProcessDelta: map[uint32]int64{}, Rows: make([]m.ThreadDetail, 0, len(rows))}
+	now.io = make(map[key][2]uint64)
+	snap.ProcessIO = make(map[uint32][2]float64)
 	var used uint64
 	for _, p := range rows {
 		id := key{p.pid, p.tid, p.created}
@@ -219,6 +231,22 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 			snap.Rows = append(snap.Rows, m.ThreadDetail{PID: p.pid, TID: p.tid, Created: p.created, Delta: delta})
 		} else {
 			sm.Processes++
+			if p.io != nil {
+				now.io[id] = *p.io
+				oldIO, ok := prev.io[id]
+				read, write := rate(oldIO[0], p.io[0], secs, ok), rate(oldIO[1], p.io[1], secs, ok)
+				if read != nil && write != nil {
+					snap.ProcessIO[p.pid] = [2]float64{*read, *write}
+					row := m.ProcessMetric{PID: p.pid, Created: p.created, Name: p.name, Value: *read}
+					if *read > 0 {
+						r.IOReadTop = append(r.IOReadTop, row)
+					}
+					row.Value = *write
+					if *write > 0 {
+						r.IOWriteTop = append(r.IOWriteTop, row)
+					}
+				}
+			}
 			snap.Names[p.pid] = p.name
 			snap.ProcessIDs[p.pid] = strconv.FormatUint(p.created, 10)
 			snap.ProcessDelta[p.pid] = delta
@@ -246,13 +274,26 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 		created, _ := strconv.ParseUint(snap.ProcessIDs[pid], 10, 64)
 		r.ThreadCountTop = append(r.ThreadCountTop, m.ProcessMetric{PID: pid, Created: created, Name: snap.Names[pid], Value: float64(count)})
 	}
-	slices.SortFunc(r.ThreadCountTop, func(a, b m.ProcessMetric) int {
-		if a.Value == b.Value {
-			return cmp.Compare(a.PID, b.PID)
+	topCounters := func(rows []m.ProcessMetric) []m.ProcessMetric {
+		slices.SortFunc(rows, func(a, b m.ProcessMetric) int {
+			if a.Value == b.Value {
+				return cmp.Compare(a.PID, b.PID)
+			}
+			return cmp.Compare(b.Value, a.Value)
+		})
+		return slices.Clone(rows[:min(m.DashboardLimit, len(rows))])
+	}
+	r.ThreadCountTop = topCounters(r.ThreadCountTop)
+	r.IOReadTop = topCounters(r.IOReadTop)
+	r.IOWriteTop = topCounters(r.IOWriteTop)
+	if len(snap.ProcessIO) > 0 {
+		if r.IOReadTop == nil {
+			r.IOReadTop = []m.ProcessMetric{}
 		}
-		return cmp.Compare(b.Value, a.Value)
-	})
-	r.ThreadCountTop = slices.Clone(r.ThreadCountTop[:min(m.DashboardLimit, len(r.ThreadCountTop))])
+		if r.IOWriteTop == nil {
+			r.IOWriteTop = []m.ProcessMetric{}
+		}
+	}
 	sm.ProcessesUnavailable = sm.Processes == 0
 	sm.RankingValid = sm.Compared > 0
 	slices.SortFunc(r.MemoryTop, func(a, b m.WorkingSet) int { return cmp.Compare(b.Bytes, a.Bytes) })

@@ -19,12 +19,22 @@ import (
 	"threadsmonitor/backend"
 )
 
-//go:embed mimo.png live.html settings.js common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
+//go:embed mimo.png live.html settings.js history.js common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
 var assets embed.FS
 
+var networkHelper func(string)
+var registerRelay func(*http.ServeMux, *backend.Dashboard)
+
 func main() {
+	helper := flag.String("network-helper", "", "internal network sampler")
 	port := flag.Uint("port", 0, "optional loopback preview port")
 	flag.Parse()
+	if *helper != "" {
+		if networkHelper != nil {
+			networkHelper(*helper)
+		}
+		return
+	}
 	loadLanguage()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -38,6 +48,9 @@ func main() {
 	mux := http.NewServeMux()
 	registerLanguage(mux)
 	registerStartup(mux)
+	if registerRelay != nil {
+		registerRelay(mux, d)
+	}
 	closeMCP := registerMCP(mux, d)
 	defer closeMCP()
 	registerIcons(mux)

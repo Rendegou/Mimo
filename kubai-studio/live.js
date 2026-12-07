@@ -169,6 +169,20 @@ function plot(values,max,color,large=false){
 function detailMetric(){
   return ['GPUProcess','Download','Upload'].includes(valueField)?valueField:''
 }
+async function authorizeNetwork(e){
+  const btn=e.currentTarget
+  btn.disabled=true
+  btn.textContent=tr('等待系统授权…')
+  try{
+    const response=await fetch('/api/network/authorize',{method:'POST',headers:{'X-Mimo-Network':'request'}})
+    if(!response.ok)throw Error()
+    btn.textContent=tr('正在采集进程数据…')
+  }catch{
+    btn.textContent=tr('重新授权')
+    btn.disabled=false
+    btn.parentElement?.querySelector('span')?.replaceChildren(tr('授权取消或采集器未启动，整机流量仍可查看。'))
+  }
+}
 function detailNotice(s,root){
   if(!detailMetric())return false
   const gpu=valueField==='GPUProcess'
@@ -176,15 +190,17 @@ function detailNotice(s,root){
   if(state==='ready')return false
   const historical=paused||hover!==null
   const [title,help]=({
-    denied:['需要网络采集权限','退出 Mimo，再以管理员身份运行。整机流量仍可查看。'],
+    denied:['进程流量需要授权','仅临时网络采集器需要管理员权限，整机流量仍可查看。'],
     unavailable:[gpu?'GPU 引擎不可用':'网络事件不可用',''],
     gap:['本次采样不完整',''],
     warming:['正在采集进程数据…','']
   })[state]||[historical?'此时未采集进程数据':'正在采集进程数据…','']
   $('#rank-count').textContent='—'
-  if(root.dataset.empty!==title||!root.querySelector('.list-empty')){
-    root.dataset.empty=title
-    emptyList(root,tr(title),help?tr(help):'',tr('返回实时'),historical&&!state?resume:null)
+  if(root.dataset.empty!==title+historical||!root.querySelector('.list-empty')){
+    root.dataset.empty=title+historical
+    if(state==='denied'&&!historical){
+      emptyList(root,tr(title),tr(help),tr('授权采集'),authorizeNetwork)
+    }else emptyList(root,tr(title),help?tr(help):'',tr('返回实时'),historical&&state!=='unavailable'?resume:null)
   }
   return true
 }
@@ -202,13 +218,11 @@ function ranking(s){
 }
 const filterBar=$('#rank-filter'),filterInput=$('#rank-filter input')
 const fold=$('#filter-fold'),sortMenu=$('#sort-menu'),sortField=$('#sort-field')
-const extraMetrics={ThreadCount:tr('线程数')}
+const extraMetrics={ThreadCount:tr('线程数'),IORead:tr('I/O 读取'),IOWrite:tr('I/O 写入')}
 if(window.hostOS==='windows'){
   extraMetrics.GPUProcess='GPU'
   extraMetrics.Download=tr('网络下载')
   extraMetrics.Upload=tr('网络上传')
-  extraMetrics.IORead=tr('I/O 读取')
-  extraMetrics.IOWrite=tr('I/O 写入')
 }
 const fieldLabels={CPU:'CPU',Bytes:tr('内存'),...extraMetrics,Name:tr('名称'),PID:'PID',TID:'TID',Count:tr('进程数')}
 const collator=new Intl.Collator(document.documentElement.lang,{numeric:true,sensitivity:'base'})
@@ -219,6 +233,7 @@ function resetSort(){
   if(window.hostOS==='windows'&&(rank==='cpu'||rank==='watch')){
     valueField=({1:'GPUProcess',5:'Download',6:'Upload'})[index]||valueField
   }
+  if(rank==='cpu'||rank==='watch')valueField=({3:'IORead',4:'IOWrite'})[index]||valueField
   orderBy=valueField
   ascending=false
 }
@@ -313,7 +328,13 @@ function rowValue(row){
   if(rank==='thread'||rank==='watch'||typeof row.CPU==='number')return row.CPU
   return percent(row.CPU)
 }
-function showRows(s){
+let rowRequest=0
+async function showRows(s){
+  const id=++rowRequest
+  if(archives.has(s)&&rank!=='watch'&&rank!=='quality'){
+    s=await fullFrame(s)
+    if(id!==rowRequest)return
+  }
   const root=$('#rows')
   const metric=fieldLabels[valueField]
   $('#rank-tools').hidden=rank==='quality'
@@ -565,12 +586,13 @@ document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
   render()
   if(paused)lock(Math.max(0,visible.findIndex(s=>s.Sequence===seq)))
 })
-$('#export').onclick=()=>{
+$('#export').onclick=async()=>{
   if(!visible.length)return
   const a=document.createElement('a')
-  const payload=JSON.stringify({Version:1,Session:session,Samples:visible})
+  const range=visible
+  const payload=JSON.stringify({Version:1,Session:session,Samples:await Promise.all(range.map(fullFrame))})
   a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}))
-  a.download='Mimo-'+visible.at(-1).UnixMS+'.json'
+  a.download='Mimo-'+range.at(-1).UnixMS+'.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
@@ -624,6 +646,7 @@ async function poll(){
       finishBoot()
       if(Watch)batch.at(-1).Watch=Object.fromEntries(targets.map((t,i)=>[watchKey(t),Watch[i]]))
       frames=frames.concat(batch).slice(-300)
+      archiveRows(frames)
       render()
     }
     $('#notice').hidden=!!frames.length

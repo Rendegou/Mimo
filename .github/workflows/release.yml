@@ -20,6 +20,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go mod verify
+      - name: Verify history replay and export
+        run: node --test scripts/history.test.cjs
       - name: Verify native network attribution
         env:
           MIMO_NETWORK_TEST: "1"

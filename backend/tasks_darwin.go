@@ -3,6 +3,14 @@ package backend
 /*
 #include <libproc.h>
 #include <sys/proc_info.h>
+#include <sys/resource.h>
+static int mimo_io(int pid, uint64_t *out) {
+ struct rusage_info_v2 info;
+ if (proc_pid_rusage(pid, RUSAGE_INFO_V2, (rusage_info_t *)&info) != 0) return 0;
+ out[0]=info.ri_diskio_bytesread;
+ out[1]=info.ri_diskio_byteswritten;
+ return 1;
+}
 // XNU's unique thread IDs pair with PROC_PIDTHREADID64INFO.
 // Older systems may decline this flavor, leaving process data usable.
 #ifndef PROC_PIDLISTTHREADIDS
@@ -38,6 +46,10 @@ func tasks() []task {
 		}
 		created := uint64(b.pbi_start_tvsec)*1e6 + uint64(b.pbi_start_tvusec)
 		proc := task{pid: uint32(pid), name: name, created: created, ticks: uint64(t.pti_total_user+t.pti_total_system) / 100, rss: uint64(t.pti_resident_size)}
+		var io [2]uint64
+		if C.mimo_io(pid, (*C.uint64_t)(unsafe.Pointer(&io[0]))) != 0 {
+			proc.io = &io
+		}
 		rows = append(rows, proc)
 		count := int(t.pti_threadnum) + 16
 		if count < 16 || count > 1<<20 {

@@ -53,6 +53,7 @@ type ThreadUsage struct {
 // ThreadSnapshot uses one process-name entry per PID. CPU time is the
 // interval delta in Windows 100 ns units. A negative delta has no baseline.
 type ThreadSnapshot struct {
+	ProcessIO      map[uint32][2]float64 `json:"-"`
 	CapturedMS     int64
 	Total          uint64
 	Names          map[uint32]string

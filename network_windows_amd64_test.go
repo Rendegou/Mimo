@@ -1,7 +1,9 @@
 package monitor
 
 import (
+	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"sync"
@@ -37,6 +39,11 @@ func TestNetworkTrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer n.stop()
+	clientConn, worker := net.Pipe()
+	relay := NetworkRelay{conn: clientConn, decoder: json.NewDecoder(clientConn)}
+	done := make(chan struct{})
+	go func() { defer close(done); defer worker.Close(); serveTraffic(worker, &n) }()
+	defer func() { relay.Close(); <-done }()
 	// A real external connection is required: Windows can short-circuit loopback.
 	client := http.Client{Timeout: 12 * time.Second}
 	time.Sleep(400 * time.Millisecond)
@@ -58,7 +65,11 @@ func TestNetworkTrace(t *testing.T) {
 			t.Fatalf("ProcessTrace stopped with code %d", n.processCode)
 		default:
 		}
-		if n.drain(data) {
+		valid, err := relay.drain(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if valid {
 			v := data[uint32(os.Getpid())]
 			totals.tx += v.tx
 			totals.rx += v.rx
@@ -71,4 +82,36 @@ func TestNetworkTrace(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	t.Fatalf("no matching traffic %+v, pids=%d, IDs=%v, lost=%d", totals, len(data), counts, n.lost)
+}
+func TestNetworkRelayLifecycle(t *testing.T) {
+	a, b := net.Pipe()
+	defer b.Close()
+	relay := &NetworkRelay{conn: a, decoder: json.NewDecoder(a)}
+	defer relay.Close()
+	r := ResourceSampler{}
+	if r.AttachRelay(relay) {
+		t.Fatal("unexpected attach")
+	}
+	r.RequestDetail("Upload")
+	r.detail.netFailure = "denied"
+	if !r.AttachRelay(relay) {
+		t.Fatal("attach failed")
+	}
+	go func() {
+		var tick [1]byte
+		if _, err := io.ReadFull(b, tick[:]); err == nil && tick[0] == 1 {
+			json.NewEncoder(b).Encode(trafficBatch{Valid: true, Rows: map[uint32][3]uint64{23: {55, 11, 123456789012345678}}})
+		}
+	}()
+	dst := make(map[uint32]traffic)
+	if ok, err := relay.drain(dst); !ok || err != nil || dst[23] != (traffic{55, 11, 123456789012345678}) {
+		t.Fatal(dst, err)
+	}
+	r.prepareDetail(time.Now().Add(detailTTL + time.Second))
+	if r.detail.relay != nil {
+		t.Fatal("idle helper retained")
+	}
+	if _, err := relay.drain(dst); err == nil {
+		t.Fatal("relay still connected")
+	}
 }

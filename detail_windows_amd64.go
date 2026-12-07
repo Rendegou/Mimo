@@ -13,6 +13,7 @@ import (
 const detailTTL = 5 * time.Second
 
 type processDetail struct {
+	relay              *NetworkRelay
 	netUntil, lastNet  time.Time
 	adapters           map[string]*adapterCounter
 	trace              networkTrace
@@ -22,7 +23,13 @@ type processDetail struct {
 	gpuValid, netValid bool
 }
 
-func (d *processDetail) close() { d.trace.stop() }
+func (d *processDetail) close() {
+	d.trace.stop()
+	if d.relay != nil {
+		d.relay.Close()
+		d.relay = nil
+	}
+}
 func (r *ResourceSampler) RequestDetail(metric string) {
 	until := time.Now().Add(detailTTL)
 	switch metric {
@@ -35,7 +42,7 @@ func (r *ResourceSampler) prepareDetail(now time.Time) {
 	d.gpuValid = false
 	d.netValid = false
 	if !now.Before(d.netUntil) {
-		d.trace.stop()
+		d.close()
 		d.traffic = nil
 		d.netFailure = ""
 		d.lastNet = time.Time{}
@@ -81,7 +88,7 @@ func (r *ResourceSampler) collectDetail(s *ResourceSample, now time.Time) {
 		s.NetworkState = d.netFailure
 		return
 	}
-	if d.trace.session == 0 {
+	if d.trace.session == 0 && d.relay == nil {
 		if err := d.trace.start(); err != nil {
 			d.netFailure = "unavailable"
 			if errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
@@ -105,7 +112,20 @@ func (r *ResourceSampler) collectDetail(s *ResourceSample, now time.Time) {
 	}
 	d.elapsed = now.Sub(d.lastNet).Seconds()
 	d.lastNet = now
-	if !d.trace.drain(d.traffic) || d.elapsed <= 0 || d.elapsed >= 2 || r.threadTotal == 0 {
+	var valid bool
+	if d.relay != nil {
+		var err error
+		valid, err = d.relay.drain(d.traffic)
+		if err != nil {
+			d.close()
+			d.netFailure = "denied"
+			s.NetworkState = "denied"
+			return
+		}
+	} else {
+		valid = d.trace.drain(d.traffic)
+	}
+	if !valid || d.elapsed <= 0 || d.elapsed >= 2 || r.threadTotal == 0 {
 		s.NetworkState = "gap"
 		return
 	}
