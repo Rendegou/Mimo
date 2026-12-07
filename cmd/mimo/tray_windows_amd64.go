@@ -21,22 +21,23 @@ var (
 	notifyIcon  = shell.NewProc("Shell_NotifyIconW")
 	setTimer    = user.NewProc("SetTimer")
 	killTimer   = user.NewProc("KillTimer")
-	invalidate  = user.NewProc("InvalidateRect")
 	showWindow  = user.NewProc("ShowWindow")
 	foreground  = user.NewProc("SetForegroundWindow")
 	postMessage = user.NewProc("PostMessageW")
+	updateLayer = user.NewProc("UpdateLayeredWindow")
 )
 
 const (
-	trayEvent      = 0x8001
-	trayStop       = 0x8002
-	cardW          = 352
-	cardH          = 344
-	transparentKey = 0x010201
+	trayEvent = 0x8001
+	trayStop  = 0x8002
+	cardW     = 352
+	cardH     = 344
 )
 
 type point struct{ X, Y int32 }
+type size struct{ CX, CY int32 }
 type rect struct{ Left, Top, Right, Bottom int32 }
+type blendFunction struct{ Op, Flags, Alpha, Format byte }
 type windowClass struct {
 	Style                              uint32
 	Proc                               uintptr
@@ -65,6 +66,7 @@ type trayPanel struct {
 	taskbarCreated         uintptr
 	shown                  bool
 	scale                  float64
+	x, y                   int
 	position, from, target float64
 	start                  time.Time
 	wheel                  int
@@ -91,7 +93,6 @@ func runTray(ctx context.Context, d *backend.Dashboard, open func()) error {
 	if hwnd == 0 {
 		return fmt.Errorf("tray window: %v", err)
 	}
-	user.NewProc("SetLayeredWindowAttributes").Call(hwnd, transparentKey, 255, 1)
 	t.icon = notification{Window: hwnd, ID: 1, Flags: 7, Message: trayEvent, Icon: makeTrayIcon()}
 	t.icon.Size = uint32(unsafe.Sizeof(t.icon))
 	copy(t.icon.Tip[:], syscall.StringToUTF16("Mimo"))
@@ -161,7 +162,9 @@ func (t *trayPanel) windowProc(h, msg, w, l uintptr) uintptr {
 	case 0x14:
 		return 1
 	case 0xf:
-		t.paint(h)
+		var ps [64]byte
+		beginPaint.Call(h, uintptr(unsafe.Pointer(&ps[0])))
+		endPaint.Call(h, uintptr(unsafe.Pointer(&ps[0])))
 	case 0x10:
 		t.hide()
 	case 0x1c:
@@ -195,7 +198,7 @@ func (t *trayPanel) windowProc(h, msg, w, l uintptr) uintptr {
 		}
 		if hot != t.hot {
 			t.hot = hot
-			invalidate.Call(h, 0, 0)
+			t.render()
 		}
 	case 0x202:
 		y := int(float64(int16(l>>16)) / t.scale)
@@ -221,7 +224,7 @@ func (t *trayPanel) windowProc(h, msg, w, l uintptr) uintptr {
 				t.position = t.target
 			}
 		}
-		invalidate.Call(h, 0, 0)
+		t.render()
 	case trayStop:
 		t.hide()
 		notifyIcon.Call(2, uintptr(unsafe.Pointer(&t.icon)))
@@ -265,10 +268,11 @@ func (t *trayPanel) show() {
 	t.hot = -1
 	t.shown = true
 	gap := t.px(12)
-	user.NewProc("SetWindowPos").Call(h, ^uintptr(0), uintptr(int(r.Right)-width-gap), uintptr(int(r.Bottom)-height-gap), uintptr(width), uintptr(height), 0x40)
-	showWindow.Call(h, 5)
+	t.x = int(r.Right) - width - gap
+	t.y = int(r.Bottom) - height - gap
+	t.render()
+	user.NewProc("SetWindowPos").Call(h, ^uintptr(0), 0, 0, 0, 0, 0x43)
 	foreground.Call(h)
-	invalidate.Call(h, 0, 0)
 	setTimer.Call(h, 1, 1000, 0)
 }
 func (t *trayPanel) hide() {

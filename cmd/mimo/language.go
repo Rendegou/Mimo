@@ -7,7 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"sync/atomic"
+
+	monitor "github.com/Rendegou/Mimo"
 )
 
 //go:embed en.json
@@ -59,6 +62,7 @@ func registerLanguage(mux *http.ServeMux) {
 		}
 		w.Write([]byte(";window.rateSettings="))
 		json.NewEncoder(w).Encode(map[string]any{"current": dashboardUnits.get(), "Disk": diskUnits, "Network": networkUnits})
+		w.Write([]byte(";window.historyLimit=" + strconv.Itoa(monitor.HistorySize) + ";"))
 	})
 	mux.HandleFunc("POST /api/language", func(w http.ResponseWriter, r *http.Request) {
 		lang := r.Header.Get("X-Language")

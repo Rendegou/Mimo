@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: Rendegou.Mimo
+PackageVersion: 0.2.0
+InstallerType: portable
+Commands:
+  - mimo
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Rendegou/Mimo/releases/download/v0.2.0/Mimo.exe
+    InstallerSha256: REPLACE_WITH_UPPERCASE_SHA256_FROM_RELEASE_SHA256SUMS
+ManifestType: installer
+ManifestVersion: 1.6.0

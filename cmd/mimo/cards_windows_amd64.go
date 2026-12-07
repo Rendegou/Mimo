@@ -154,43 +154,149 @@ var (
 	beginPaint   = user.NewProc("BeginPaint")
 	endPaint     = user.NewProc("EndPaint")
 	drawText     = user.NewProc("DrawTextW")
-	fillRect     = user.NewProc("FillRect")
 	createDC     = gdi.NewProc("CreateCompatibleDC")
-	createBitmap = gdi.NewProc("CreateCompatibleBitmap")
 	deleteDC     = gdi.NewProc("DeleteDC")
 	selectObject = gdi.NewProc("SelectObject")
 	deleteObject = gdi.NewProc("DeleteObject")
-	solid        = gdi.NewProc("CreateSolidBrush")
-	pen          = gdi.NewProc("CreatePen")
-	roundRect    = gdi.NewProc("RoundRect")
+	createDIB    = gdi.NewProc("CreateDIBSection")
+	gdiFlush     = gdi.NewProc("GdiFlush")
+	setBkMode    = gdi.NewProc("SetBkMode")
 	setText      = gdi.NewProc("SetTextColor")
 	createFont   = gdi.NewProc("CreateFontW")
-	bitBlt       = gdi.NewProc("BitBlt")
-	line         = gdi.NewProc("LineTo")
-	move         = gdi.NewProc("MoveToEx")
 )
 
 func rgb(v uintptr) uintptr       { return v>>16 | v&0xff00 | (v&255)<<16 }
 func (t *trayPanel) px(n int) int { return int(math.Round(float64(n) * t.scale)) }
 
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+func unpackRGB(v uintptr) (r, g, b byte) {
+	return byte(v >> 16), byte(v >> 8), byte(v)
+}
+
+func sdRoundedBox(px, py, hw, hh, r float64) float64 {
+	qx := math.Abs(px) - (hw - r)
+	qy := math.Abs(py) - (hh - r)
+	return math.Hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+}
+
+func distToSegment(px, py, ax, ay, bx, by float64) float64 {
+	vx, vy := bx-ax, by-ay
+	wx, wy := px-ax, py-ay
+	lenSq := vx*vx + vy*vy
+	if lenSq <= 1e-6 {
+		return math.Hypot(wx, wy)
+	}
+	t := clamp01((wx*vx + wy*vy) / lenSq)
+	return math.Hypot(px-(ax+t*vx), py-(ay+t*vy))
+}
+
 type canvas struct {
 	*trayPanel
 	dc    uintptr
+	w, h  int
+	pix   []byte
 	fonts map[int]uintptr
 }
 
 func (c canvas) u(n int) uintptr { return uintptr(c.px(n)) }
-func (c canvas) box(x, y, w, h, r int, bg, edge uintptr) {
-	brush, _, _ := solid.Call(rgb(bg))
-	stroke, _, _ := pen.Call(0, 1, rgb(edge))
-	b, _, _ := selectObject.Call(c.dc, brush)
-	p, _, _ := selectObject.Call(c.dc, stroke)
-	roundRect.Call(c.dc, c.u(x), c.u(y), c.u(x+w), c.u(y+h), c.u(2*r), c.u(2*r))
-	selectObject.Call(c.dc, p)
-	selectObject.Call(c.dc, b)
-	deleteObject.Call(brush)
-	deleteObject.Call(stroke)
+
+func (c canvas) blend(x, y int, r, g, b byte, alpha float64) {
+	if x < 0 || y < 0 || x >= c.w || y >= c.h || alpha <= 0 {
+		return
+	}
+	off := (y*c.w + x) * 4
+	if alpha >= 1 {
+		c.pix[off] = b
+		c.pix[off+1] = g
+		c.pix[off+2] = r
+		c.pix[off+3] = 255
+		return
+	}
+	sa := alpha
+	inv := 1 - sa
+	da := float64(c.pix[off+3]) / 255
+	outA := sa + da*inv
+	if outA <= 0 {
+		return
+	}
+	// Pre-multiplied BGRA compositing (source-over).
+	c.pix[off] = byte(min(255, math.Round(float64(b)*sa+float64(c.pix[off])*inv)))
+	c.pix[off+1] = byte(min(255, math.Round(float64(g)*sa+float64(c.pix[off+1])*inv)))
+	c.pix[off+2] = byte(min(255, math.Round(float64(r)*sa+float64(c.pix[off+2])*inv)))
+	c.pix[off+3] = byte(min(255, math.Round(outA*255)))
 }
+
+func (c canvas) box(x, y, w, h, r int, bg, edge uintptr) {
+	fx, fy := float64(c.px(x)), float64(c.px(y))
+	right, bottom := fx+float64(c.px(w)), fy+float64(c.px(h))
+	fx, fy = max(0.5, fx), max(0.5, fy)
+	right, bottom = min(float64(c.w)-0.5, right), min(float64(c.h)-0.5, bottom)
+	fw, fh := right-fx, bottom-fy
+	if fw <= 0 || fh <= 0 {
+		return
+	}
+	fr := min(float64(c.px(r)), fw/2, fh/2)
+	bw := max(1.0, math.Round(c.scale*0.85))
+	cx, cy := fx+fw/2, fy+fh/2
+	hw, hh := fw/2, fh/2
+	br, bgg, bb := unpackRGB(bg)
+	er, eg, eb := unpackRGB(edge)
+	x0, y0 := max(0, int(math.Floor(fx))-1), max(0, int(math.Floor(fy))-1)
+	x1, y1 := min(c.w, int(math.Ceil(fx+fw))+1), min(c.h, int(math.Ceil(fy+fh))+1)
+	for py := y0; py < y1; py++ {
+		dy := float64(py) + 0.5 - cy
+		for px := x0; px < x1; px++ {
+			d := sdRoundedBox(float64(px)+0.5-cx, dy, hw, hh, fr)
+			outer := clamp01(0.5 - d)
+			if outer <= 0 {
+				continue
+			}
+			inner := clamp01(0.5 - (d + bw))
+			if inner >= 1 && outer >= 1 {
+				off := (py*c.w + px) * 4
+				c.pix[off], c.pix[off+1], c.pix[off+2], c.pix[off+3] = bb, bgg, br, 255
+				continue
+			}
+			if bg == edge {
+				c.blend(px, py, br, bgg, bb, outer)
+				continue
+			}
+			t := inner / outer
+			rr := byte(math.Round(float64(er)*(1-t) + float64(br)*t))
+			gg := byte(math.Round(float64(eg)*(1-t) + float64(bgg)*t))
+			bl := byte(math.Round(float64(eb)*(1-t) + float64(bb)*t))
+			c.blend(px, py, rr, gg, bl, outer)
+		}
+	}
+}
+
+func (c canvas) dot(x, y, d int, color uintptr) {
+	radius := float64(c.px(d)) / 2
+	cx := float64(c.px(x)) + radius
+	cy := float64(c.px(y)) + radius
+	r, g, b := unpackRGB(color)
+	x0, y0 := max(0, int(math.Floor(cx-radius))-1), max(0, int(math.Floor(cy-radius))-1)
+	x1, y1 := min(c.w, int(math.Ceil(cx+radius))+1), min(c.h, int(math.Ceil(cy+radius))+1)
+	for py := y0; py < y1; py++ {
+		dy := float64(py) + 0.5 - cy
+		for px := x0; px < x1; px++ {
+			cov := clamp01(radius + 0.5 - math.Hypot(float64(px)+0.5-cx, dy))
+			if cov > 0 {
+				c.blend(px, py, r, g, b, cov)
+			}
+		}
+	}
+}
+
 func (c canvas) text(x, y, w, h, size int, color uintptr, s string, right bool) {
 	if s == "" || w < 1 {
 		return
@@ -201,24 +307,46 @@ func (c canvas) text(x, y, w, h, size int, color uintptr, s string, right bool) 
 		family := "Microsoft YaHei UI"
 		if size >= 22 {
 			family = "Segoe UI"
-			weight = 500
 		}
-		if size == 15 {
-			weight = 600
-		}
-		font, _, _ = createFont.Call(c.u(-size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wide(family))))
+		// ANTIALIASED_QUALITY (4) avoids ClearType color fringing on dark layered surfaces.
+		font, _, _ = createFont.Call(c.u(-size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(wide(family))))
 		c.fonts[size] = font
+	}
+	bounds := rect{int32(c.px(x)), int32(c.px(y)), int32(c.px(x + w)), int32(c.px(y + h))}
+	x0, y0 := max(0, int(bounds.Left)), max(0, int(bounds.Top))
+	x1, y1 := min(c.w, int(bounds.Right)), min(c.h, int(bounds.Bottom))
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	// GDI DrawTextW zeroes the alpha byte of pixels it touches; preserve card alpha.
+	saved := make([]byte, (x1-x0)*(y1-y0))
+	idx := 0
+	for py := y0; py < y1; py++ {
+		row := py * c.w * 4
+		for px := x0; px < x1; px++ {
+			saved[idx] = c.pix[row+px*4+3]
+			idx++
+		}
 	}
 	old, _, _ := selectObject.Call(c.dc, font)
 	setText.Call(c.dc, rgb(color))
-	bounds := rect{int32(c.px(x)), int32(c.px(y)), int32(c.px(x + w)), int32(c.px(y + h))}
 	flags := uintptr(0x8824)
 	if right {
 		flags |= 2
 	}
 	drawText.Call(c.dc, uintptr(unsafe.Pointer(wide(s))), ^uintptr(0), uintptr(unsafe.Pointer(&bounds)), flags)
+	gdiFlush.Call()
 	selectObject.Call(c.dc, old)
+	idx = 0
+	for py := y0; py < y1; py++ {
+		row := py * c.w * 4
+		for px := x0; px < x1; px++ {
+			c.pix[row+px*4+3] = saved[idx]
+			idx++
+		}
+	}
 }
+
 func (c canvas) chart(x, y, w, h int, card statusCard) {
 	vals := card.values
 	if len(vals) < 2 {
@@ -228,24 +356,72 @@ func (c canvas) chart(x, y, w, h int, card statusCard) {
 	for _, v := range vals {
 		high = max(high, v)
 	}
-	stroke, _, _ := pen.Call(0, c.u(2), rgb(card.color))
-	old, _, _ := selectObject.Call(c.dc, stroke)
-	drawing := false
+	fx, fy := float64(c.px(x)), float64(c.px(y))
+	fw, fh := float64(c.px(w)), float64(c.px(h))
+	if fw <= 1 || fh <= 1 {
+		return
+	}
+	r, g, b := unpackRGB(card.color)
+	halfW := max(0.85, 0.9*c.scale)
+	step := fw / float64(len(vals)-1)
+	pts := make([]struct {
+		x, y  float64
+		valid bool
+	}, len(vals))
 	for i, v := range vals {
 		if v < 0 {
-			drawing = false
 			continue
 		}
-		xx, yy := c.u(x+i*w/(len(vals)-1)), c.u(y+h-int(v/high*float64(h)))
-		if !drawing {
-			move.Call(c.dc, xx, yy, 0)
-			drawing = true
-		} else {
-			line.Call(c.dc, xx, yy)
+		pts[i].x = fx + step*float64(i)
+		pts[i].y = fy + fh - (v/high)*fh
+		pts[i].valid = true
+	}
+	// Soft translucent area fill under each contiguous segment.
+	bottom := fy + fh
+	for i := 0; i < len(pts)-1; i++ {
+		if !pts[i].valid || !pts[i+1].valid {
+			continue
+		}
+		ax, ay, bx, by := pts[i].x, pts[i].y, pts[i+1].x, pts[i+1].y
+		sx0 := max(0, int(math.Floor(ax)))
+		sx1 := min(c.w, int(math.Floor(bx)))
+		if i == len(pts)-2 || !pts[i+2].valid {
+			sx1 = min(c.w, int(math.Ceil(bx)))
+		}
+		for px := sx0; px < sx1; px++ {
+			t := clamp01((float64(px) + 0.5 - ax) / max(1e-6, bx-ax))
+			topY := ay + (by-ay)*t
+			py0 := max(0, int(math.Floor(topY)))
+			py1 := min(c.h, int(math.Ceil(bottom)))
+			for py := py0; py < py1; py++ {
+				cov := clamp01(float64(py) + 1 - topY)
+				if cov > 0 {
+					c.blend(px, py, r, g, b, 0.13*cov)
+				}
+			}
 		}
 	}
-	selectObject.Call(c.dc, old)
-	deleteObject.Call(stroke)
+	// Anti-aliased round-capped line stroke.
+	pad := int(math.Ceil(halfW)) + 1
+	for i := 0; i < len(pts)-1; i++ {
+		if !pts[i].valid || !pts[i+1].valid {
+			continue
+		}
+		ax, ay, bx, by := pts[i].x, pts[i].y, pts[i+1].x, pts[i+1].y
+		x0 := max(0, int(math.Floor(min(ax, bx)))-pad)
+		x1 := min(c.w, int(math.Ceil(max(ax, bx)))+pad)
+		y0 := max(0, int(math.Floor(min(ay, by)))-pad)
+		y1 := min(c.h, int(math.Ceil(max(ay, by)))+pad)
+		for py := y0; py < y1; py++ {
+			cy := float64(py) + 0.5
+			for px := x0; px < x1; px++ {
+				cov := clamp01(halfW + 0.5 - distToSegment(float64(px)+0.5, cy, ax, ay, bx, by))
+				if cov > 0 {
+					c.blend(px, py, r, g, b, cov)
+				}
+			}
+		}
+	}
 }
 
 func (c canvas) card(card statusCard, x, y, w, h, slot int) {
@@ -265,7 +441,7 @@ func (c canvas) card(card statusCard, x, y, w, h, slot int) {
 	}
 	const ink = 0xf1f4fa
 	const muted = 0xaeb7c5
-	c.box(x+17, y+18, 8, 8, 4, card.color, card.color)
+	c.dot(x+17, y+18, 8, card.color)
 	c.text(x+34, y+2, 105, 40, 15, ink, card.title, false)
 	if h < 95 {
 		c.text(x+114, y+2, w-132, 40, 12, muted, card.summary, true)
@@ -298,30 +474,29 @@ func (c canvas) card(card statusCard, x, y, w, h, slot int) {
 		c.text(x+w-151, y+129+i*30, 131, 28, 13, ink, row[1], true)
 	}
 }
-func (t *trayPanel) paint(h uintptr) {
-	var ps struct {
-		DC              uintptr
-		Erase           int32
-		Bounds          rect
-		Restore, Update int32
-		Reserved        [32]byte
-	}
-	out, _, _ := beginPaint.Call(h, uintptr(unsafe.Pointer(&ps)))
-	defer endPaint.Call(h, uintptr(unsafe.Pointer(&ps)))
-	if !t.shown || len(t.cards) == 0 {
+
+func (t *trayPanel) drawDIB() (dc, bitmap, old uintptr, w, height int, pix []byte) {
+	w, height = t.px(cardW), t.px(cardH)
+	if w < 1 || height < 1 {
 		return
 	}
-	dc, _, _ := createDC.Call(out)
-	defer deleteDC.Call(dc)
-	c := canvas{t, dc, make(map[int]uintptr)}
-	w, height := c.u(cardW), c.u(cardH)
-	bitmap, _, _ := createBitmap.Call(out, w, height)
-	old, _, _ := selectObject.Call(dc, bitmap)
-	bounds := rect{0, 0, int32(w), int32(height)}
-	bg, _, _ := solid.Call(transparentKey)
-	fillRect.Call(dc, uintptr(unsafe.Pointer(&bounds)), bg)
-	deleteObject.Call(bg)
-	gdi.NewProc("SetBkMode").Call(dc, 1)
+	dc, _, _ = createDC.Call(0)
+	if dc == 0 {
+		return
+	}
+	// Top-down 32-bit BGRA DIB for pre-multiplied alpha layered rendering.
+	info := [10]int32{40, int32(w), -int32(height), 32<<16 | 1}
+	var pixels *byte
+	bitmap, _, _ = createDIB.Call(dc, uintptr(unsafe.Pointer(&info)), 0, uintptr(unsafe.Pointer(&pixels)), 0, 0)
+	if bitmap == 0 || pixels == nil {
+		deleteDC.Call(dc)
+		return 0, 0, 0, 0, 0, nil
+	}
+	old, _, _ = selectObject.Call(dc, bitmap)
+	pix = unsafe.Slice(pixels, w*height*4)
+	clear(pix)
+	setBkMode.Call(dc, 1)
+	c := canvas{trayPanel: t, dc: dc, w: w, h: height, pix: pix, fonts: make(map[int]uintptr)}
 	// Interpolate shared edges so the expanded card hands its space to its neighbor.
 	base := int(math.Floor(t.position))
 	f := t.position - float64(base)
@@ -337,10 +512,26 @@ func (t *trayPanel) paint(h uintptr) {
 		x := lerp(margins[i], margins[i-1])
 		c.card(t.cards[idx], x, lerp(offsets[i], offsets[i-1]), cardW-2*x, lerp(sizes[i], sizes[i-1]), i-1)
 	}
-	bitBlt.Call(out, 0, 0, w, height, dc, 0, 0, 0xcc0020)
-	selectObject.Call(dc, old)
-	deleteObject.Call(bitmap)
 	for _, font := range c.fonts {
 		deleteObject.Call(font)
 	}
+	return dc, bitmap, old, w, height, pix
+}
+
+func (t *trayPanel) render() {
+	if !t.shown || len(t.cards) == 0 || t.icon.Window == 0 {
+		return
+	}
+	dc, bitmap, old, w, height, _ := t.drawDIB()
+	if dc == 0 {
+		return
+	}
+	dst := point{int32(t.x), int32(t.y)}
+	winSize := size{int32(w), int32(height)}
+	src := point{0, 0}
+	blend := blendFunction{0, 0, 255, 1}
+	updateLayer.Call(t.icon.Window, 0, uintptr(unsafe.Pointer(&dst)), uintptr(unsafe.Pointer(&winSize)), dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
+	selectObject.Call(dc, old)
+	deleteObject.Call(bitmap)
+	deleteDC.Call(dc)
 }

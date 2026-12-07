@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	HistorySize = 300
+	HistorySize = 1800
 	TopCount    = 5
 )
 
@@ -117,7 +117,7 @@ type history struct {
 func (h *history) append(f Frame) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for h.size > 0 && (h.size == len(h.frames) || f.Elapsed-h.frames[h.start].Elapsed >= 5*time.Minute) {
+	for h.size > 0 && (h.size == len(h.frames) || f.Elapsed-h.frames[h.start].Elapsed >= HistorySize*time.Second) {
 		h.start = (h.start + 1) % len(h.frames)
 		h.size--
 	}

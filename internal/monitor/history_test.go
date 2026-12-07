@@ -69,20 +69,20 @@ func TestHistoryCapacityAgeAndIsolation(t *testing.T) {
 		t.Fatal("history memory budget changed")
 	}
 	h := new(history)
-	for i := 1; i <= 301; i++ {
-		h.append(Frame{Sequence: uint64(i), Elapsed: time.Duration(i) * time.Second})
+	for i := 1; i <= 1801; i++ {
+		h.append(Frame{Sequence: uint64(i), Elapsed: time.Duration(i) * (time.Second - time.Millisecond)})
 	}
 	frames := h.snapshot(0)
-	if len(frames) != 300 || frames[0].Sequence != 2 || frames[299].Sequence != 301 {
+	if len(frames) != 1800 || frames[0].Sequence != 2 || frames[1799].Sequence != 1801 {
 		t.Fatal("incorrect wraparound")
 	}
-	frames[299].Sequence = 999
-	tail := h.snapshot(300)
-	if len(tail) != 1 || tail[0].Sequence != 301 {
+	frames[1799].Sequence = 999
+	tail := h.snapshot(1800)
+	if len(tail) != 1 || tail[0].Sequence != 1801 {
 		t.Fatal("mutable ring leaked or wrong cursor")
 	}
-	h.append(Frame{Sequence: 302, Elapsed: 601 * time.Second})
-	if got := h.snapshot(0); len(got) != 1 || got[0].Sequence != 302 {
+	h.append(Frame{Sequence: 1802, Elapsed: 3601 * time.Second})
+	if got := h.snapshot(0); len(got) != 1 || got[0].Sequence != 1802 {
 		t.Fatal("expired samples survived a long gap")
 	}
 }
@@ -112,13 +112,13 @@ func TestSinceRetentionAndTailCapacity(t *testing.T) {
 	if first, rows := h.since(0); first != 0 || len(rows) != 0 {
 		t.Fatal("unexpected initial history")
 	}
-	for i := uint64(1); i <= 602; i++ {
+	for i := uint64(1); i <= 2102; i++ {
 		h.append(Frame{Sequence: i, Elapsed: time.Duration(i) * time.Second})
 	}
-	for _, after := range []uint64{0, 200, 302, 303, 599, 600, 601, 602, 999} {
+	for _, after := range []uint64{0, 200, 302, 303, 2099, 2100, 2101, 2102, 2999} {
 		first, rows := h.since(after)
-		start := min(602, max(302, after))
-		if first != 303 || len(rows) != int(602-start) || cap(rows) != len(rows) {
+		start := min(2102, max(302, after))
+		if first != 303 || len(rows) != int(2102-start) || cap(rows) != len(rows) {
 			t.Fatalf("after %d: oldest %d, len %d, cap %d", after, first, len(rows), cap(rows))
 		}
 		for i, f := range rows {

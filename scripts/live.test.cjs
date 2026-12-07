@@ -15,6 +15,7 @@ function createNode(tag = 'div', id = '', attrs = {}) {
     id,
     hidden: false,
     disabled: false,
+    open: false,
     value: '',
     title: '',
     scrollTop: 0,
@@ -68,13 +69,22 @@ function createNode(tag = 'div', id = '', attrs = {}) {
         const bead = createNode('circle'); bead.className = 'bead'
         const hand = createNode('path'); hand.className = 'hand'
         node.append(progress, bead, hand)
+      } else if (html.includes('class="mini-at"')) {
+        const line = createNode('line'); line.className = 'mini-at'
+        line.hidden = true
+        node.append(line)
       } else if (html.includes('<b>')) {
         node.append(createNode('span'), createNode('b'))
+        if (html.includes('class="mini-spark"')) {
+          const spark = createNode('svg'); spark.className = 'mini-spark'
+          node.append(spark)
+        }
       }
     },
     get innerHTML() { return html },
     setAttribute(k, v) { attrMap.set(k, String(v)) },
     getAttribute(k) { return attrMap.get(k) ?? null },
+    removeAttribute(k) { attrMap.delete(k) },
     append(...items) {
       for (const item of items) {
         if (typeof item === 'string') { text += item; continue }
@@ -117,6 +127,8 @@ function createNode(tag = 'div', id = '', attrs = {}) {
     getAnimations() { return [] },
     animate() { return { cancel() {} } },
     focus() {},
+    showModal() { node.open = true },
+    close() { node.open = false; node.onclose?.() },
     hidePopover() {},
     matches() { return false },
     querySelector(sel) { return node.querySelectorAll(sel)[0] ?? null },
@@ -146,7 +158,7 @@ function matchesSimple(el, sel) {
   return el.tagName === sel.toUpperCase()
 }
 
-function createHarness(fetchImpl) {
+function createHarness(fetchImpl, opts = {}) {
   const byId = new Map()
   const reg = (tag, id, attrs) => {
     const n = createNode(tag, id, attrs)
@@ -163,8 +175,9 @@ function createHarness(fetchImpl) {
   const dial = reg('div', 'dial')
   dial.append(createNode('svg'), createNode('strong'), createNode('span'))
   const wave = reg('div', 'wave')
+  const peaksLayer = createNode('div'); peaksLayer.className = 'peaks-layer'
   const marker = createNode('div'); marker.className = 'marker'
-  wave.append(createNode('svg'), marker)
+  wave.append(createNode('svg'), peaksLayer, marker)
   const ticks = createNode('div'); ticks.className = 'ticks'
   const tick1 = createNode('span'), tick2 = createNode('span'), tick3 = createNode('span')
   ticks.append(tick1, tick2, tick3)
@@ -177,6 +190,8 @@ function createHarness(fetchImpl) {
     b.append(createNode('b'))
     summary.append(b)
   }
+  const peaksToggle = reg('button', 'peaks-toggle')
+  const peaksMenu = reg('div', 'peaks-menu')
   const rankTools = reg('div', 'rank-tools')
   const sortField = reg('button', 'sort-field')
   sortField.append(createNode('span'))
@@ -195,12 +210,26 @@ function createHarness(fetchImpl) {
   const notice = reg('div', 'notice')
   const gpuMenu = reg('div', 'gpu-menu')
 
+  const processDialog = reg('dialog', 'process-detail')
+  reg('h2', 'proc-name')
+  reg('small', 'proc-meta')
+  reg('span', 'proc-badge')
+  reg('button', 'proc-close')
+  reg('div', 'proc-path-wrap')
+  reg('code', 'proc-path')
+  reg('button', 'proc-copy-path')
+  reg('div', 'proc-cmd-wrap')
+  reg('code', 'proc-cmd')
+  reg('button', 'proc-copy-cmd')
+  reg('p', 'proc-note')
+  reg('button', 'proc-reveal')
+
   const faceButtons = ['arc', 'ring', 'needle', 'meter'].map(f => {
     const b = createNode('button', '', { 'data-face': f })
     b.dataset.face = f
     return b
   })
-  const rangeButtons = [60, 180, 300].map(r => {
+  const rangeButtons = [60, 300, 900, 1800].map(r => {
     const b = createNode('button', '', { 'data-range': String(r) })
     b.dataset.range = String(r)
     return b
@@ -232,7 +261,7 @@ function createHarness(fetchImpl) {
     if (sel === '.ticks span:nth-child(2)') return tick2
     if (sel === '.ticks span:last-child') return tick3
     if (sel === '#summary .pinned') return null
-    if (sel === 'dialog[open]') return null
+    if (sel === 'dialog[open]') return processDialog.open ? processDialog : null
     return null
   }
 
@@ -242,6 +271,7 @@ function createHarness(fetchImpl) {
     Date,
     Number,
     String,
+    Boolean,
     Object,
     Array,
     Map,
@@ -250,17 +280,20 @@ function createHarness(fetchImpl) {
     Promise,
     Error,
     Intl,
+    encodeURIComponent,
     URLSearchParams,
     Blob,
     Response,
     CompressionStream,
     DecompressionStream,
+    AbortController,
     AbortSignal,
     performance: { now: () => 1000 },
     innerWidth: 1280,
     innerHeight: 800,
     location: { search: '' },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: { clipboard: { writeText: async () => {} } },
     matchMedia: () => ({ matches: true }),
     setTimeout: () => 1,
     clearTimeout() {},
@@ -281,6 +314,7 @@ function createHarness(fetchImpl) {
     window: null,
     tr: s => s,
     hostOS: 'windows',
+    historyLimit: opts.historyLimit,
     watched: [],
     watchKey: t => JSON.stringify([t.Name, t.PID, t.TID, t.Created]),
     threadDialog: { open: false },
@@ -307,20 +341,21 @@ function createHarness(fetchImpl) {
     vm.runInContext(src, context, { filename: f })
   }
   const api = vm.runInContext(`({
-    poll, render, lock, resume, setFace, selectField,
+    poll, render, lock, resume, setFace, selectField, findPeaks, bucketMax, buildPeaksMenu, openProcessDetail,
     getState: () => ({
       frames, visible, chosen, hover, paused, lockedSeq, lockedExpired,
-      connected, renderError, span, rank, valueField, orderBy, colors: [...colors]
+      connected, renderError, span, rank, valueField, orderBy,
+      historyLimit, currentPeaks, colors: [...colors]
     }),
     setHover: v => { hover = v },
     setSpan: v => { span = v },
     setRender: fn => { render = fn }
   })`, context)
 
-  return { context, api, byId, dial, rows, notice, body, wave }
+  return { context, api, byId, dial, rows, notice, body, wave, peaksLayer, peaksMenu, peaksToggle, rangeButtons, resources, processDialog }
 }
 
-function makeFrame(seq, sec, topList) {
+function makeFrame(seq, sec, topList, cpu = 45) {
   const top = topList.slice(0, 5).map(p => ({
     PID: p.PID, Created: p.Created, Name: p.Name, CPU: { Value: p.CPU, Valid: true }
   }))
@@ -331,7 +366,7 @@ function makeFrame(seq, sec, topList) {
     Sequence: seq,
     UnixMS: 1700000000000 + sec * 1000,
     ElapsedNS: sec * 1e9,
-    Host: { Value: 45, Valid: true },
+    Host: { Value: cpu, Valid: true },
     RankingValid: true,
     Processes: 100,
     Threads: 1000,
@@ -403,26 +438,22 @@ test('polling continues while locked or hovering and preserves Sequence anchor',
   await new Promise(r => setImmediate(r))
   assert.equal(h.api.getState().frames.length, 3)
 
-  // Lock on Sequence 2 (index 1)
   h.api.lock(1)
   assert.equal(h.api.getState().lockedSeq, 2)
   assert.equal(h.api.getState().chosen, 1)
 
-  // Poll new frame while locked
   await h.api.poll()
   let st = h.api.getState()
   assert.equal(st.frames.length, 4)
   assert.equal(st.visible[st.chosen].Sequence, 2)
   assert.equal(st.lockedExpired, false)
 
-  // Hover on Sequence 3 (index 2) while polling new frame
   h.api.setHover(2)
   await h.api.poll()
   st = h.api.getState()
   assert.equal(st.frames.length, 5)
   assert.equal(st.visible[st.hover].Sequence, 3)
 
-  // Clear hover, narrow span to 60s, poll frame at t=70s so Sequence 2 (t=2s) slides out
   h.api.setHover(null)
   h.api.setSpan(60)
   await h.api.poll()
@@ -431,7 +462,6 @@ test('polling continues while locked or hovering and preserves Sequence anchor',
   assert.equal(h.notice.hidden, false)
   assert.equal(h.notice.textContent, '所选时间已超出当前范围，点击播放返回实时')
 
-  // Switch back to 300s span: Sequence 2 re-enters visible window and expiry clears
   h.api.setSpan(300)
   h.api.render()
   st = h.api.getState()
@@ -470,7 +500,6 @@ test('ring gauge colors match CPU ranking rows even when re-sorted', async () =>
   assert.deepEqual(ringColors.slice(0, 5), palette)
   assert.equal(ringColors[5], 'var(--muted)')
 
-  // Check initial CPU-sorted rows match ring segment colors
   const rowColorByName = () => new Map(
     h.rows.children.map(el => [el.querySelector('.name span').textContent, el.style.getPropertyValue('--key')])
   )
@@ -482,11 +511,144 @@ test('ring gauge colors match CPU ranking rows even when re-sorted', async () =>
   assert.equal(map.get('gamma.exe'), ringColors[4])
   assert.equal(map.get('tail.exe'), 'var(--muted)')
 
-  // Sort by Name: Top 5 processes must still keep their ring segment colors
   h.api.selectField('Name')
   await new Promise(r => setImmediate(r))
   map = rowColorByName()
   assert.equal(map.get('zeta.exe'), ringColors[0])
   assert.equal(map.get('alpha.exe'), ringColors[1])
   assert.equal(map.get('tail.exe'), 'var(--muted)')
+})
+
+test('historyLimit adapts range buttons and preserves 30-minute capacity', async () => {
+  const hLegacy = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: 0 }, Samples: [] } }
+  }))
+  assert.equal(hLegacy.api.getState().historyLimit, 300)
+  assert.equal(hLegacy.rangeButtons[2].hidden, true)
+  assert.equal(hLegacy.rangeButtons[3].hidden, true)
+
+  const hFull = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: 0 }, Samples: [] } }
+  }), { historyLimit: 1800 })
+  assert.equal(hFull.api.getState().historyLimit, 1800)
+  assert.equal(hFull.rangeButtons[2].hidden, false)
+  assert.equal(hFull.rangeButtons[3].hidden, false)
+
+  // bucketMax retains spike value during downsampling
+  const longSeries = Array.from({ length: 1800 }, (_, i) => (i === 912 ? 98 : 10))
+  const reduced = hFull.api.bucketMax(longSeries, 60)
+  assert.equal(reduced.length, 60)
+  assert.ok(reduced.includes(98))
+})
+
+test('multi-peak markers, peak menu jump and sidebar sparkline indicator', async () => {
+  const values = [10, 12, 85, 20, 15, 14, 18, 62, 22, 12, 10, 14, 92, 18, 10]
+  const batch = values.map((v, i) => makeFrame(i + 1, i + 1, [{ PID: 100 + i, Created: String(i + 1), Name: `proc${i}.exe`, CPU: v }], v))
+  const h = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: batch.length }, Samples: batch } }
+  }), { historyLimit: 1800 })
+  await new Promise(r => setImmediate(r))
+
+  const st = h.api.getState()
+  assert.equal(st.currentPeaks.length, 3)
+  assert.deepEqual(Array.from(st.currentPeaks, p => p.index), [12, 2, 7])
+  assert.equal(h.peaksLayer.children.length, 3)
+  assert.equal(h.peaksToggle.hidden, false)
+
+  // Sidebar CPU sparkline rendered and locator line toggles on lock
+  const cpuSpark = h.resources.children[0].querySelector('.mini-spark')
+  assert.ok(cpuSpark.innerHTML.includes('<path'))
+  assert.equal(cpuSpark.querySelector('.mini-at').hidden, true)
+
+  h.api.buildPeaksMenu()
+  const menuButtons = h.peaksMenu.children.filter(c => c.tagName === 'BUTTON')
+  assert.equal(menuButtons.length, 3)
+  menuButtons[1].onclick()
+  assert.equal(h.api.getState().paused, true)
+  assert.equal(h.api.getState().lockedSeq, 3)
+  assert.equal(cpuSpark.querySelector('.mini-at').hidden, false)
+})
+
+test('process detail modal handles running, reveal, exited and legacy 404 fallback', async () => {
+  const calls = []
+  let mode = 'running'
+  const h = createHarness(async (url, init) => {
+    calls.push({ url, init })
+    if (url.startsWith('/api/samples')) {
+      return {
+        ok: true,
+        async json() {
+          return {
+            Started: 's1',
+            Status: { Running: true, Sequence: 1 },
+            Samples: [makeFrame(1, 1, [{ PID: 4242, Created: '99999', Name: 'node.exe', CPU: 38 }])]
+          }
+        }
+      }
+    }
+    if (url.startsWith('/api/process/4242/reveal')) {
+      return { ok: true, status: 204 }
+    }
+    if (url.startsWith('/api/process/4242')) {
+      if (mode === '404') return { ok: false, status: 404 }
+      if (mode === 'exited') {
+        return {
+          ok: true, status: 200,
+          async json() { return { PID: 4242, Status: 'exited', Path: '', CommandLine: '', CommandLineDenied: false, CanReveal: false } }
+        }
+      }
+      return {
+        ok: true, status: 200,
+        async json() {
+          return {
+            PID: 4242,
+            Status: 'running',
+            Path: 'C:\\Program Files\\nodejs\\node.exe',
+            CommandLine: 'node.exe server.js',
+            CommandLineDenied: false,
+            CanReveal: true
+          }
+        }
+      }
+    }
+    return { ok: false, status: 404 }
+  })
+  await new Promise(r => setImmediate(r))
+
+  // Click rendered row to open detail modal
+  const rowEl = h.rows.children[0]
+  assert.equal(rowEl.classList.contains('inspectable'), true)
+  rowEl.onclick()
+  await new Promise(r => setImmediate(r))
+  assert.equal(h.processDialog.open, true)
+  assert.equal(h.byId.get('proc-badge').dataset.state, 'running')
+  assert.equal(h.byId.get('proc-path').textContent, 'C:\\Program Files\\nodejs\\node.exe')
+  assert.equal(h.byId.get('proc-cmd').textContent, 'node.exe server.js')
+  assert.equal(h.byId.get('proc-reveal').hidden, false)
+
+  // Trigger reveal and verify header + created query
+  await h.byId.get('proc-reveal').onclick({ currentTarget: h.byId.get('proc-reveal') })
+  const revealCall = calls.find(c => c.url.includes('/reveal'))
+  assert.ok(revealCall)
+  assert.equal(revealCall.url, '/api/process/4242/reveal?created=99999')
+  assert.equal(revealCall.init.method, 'POST')
+  assert.equal(revealCall.init.headers['X-Mimo-Reveal'], '1')
+
+  // Exited process state
+  mode = 'exited'
+  rowEl.onclick()
+  await new Promise(r => setImmediate(r))
+  assert.equal(h.byId.get('proc-badge').dataset.state, 'exited')
+  assert.equal(h.byId.get('proc-reveal').hidden, true)
+  assert.equal(h.byId.get('proc-note').hidden, false)
+
+  // Legacy backend 404 graceful degradation
+  mode = '404'
+  rowEl.onclick()
+  await new Promise(r => setImmediate(r))
+  assert.equal(h.byId.get('proc-badge').hidden, true)
+  assert.equal(h.byId.get('proc-note').textContent, '当前版本后端暂不支持进程路径查询')
 })

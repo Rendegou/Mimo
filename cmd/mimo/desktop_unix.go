@@ -24,7 +24,8 @@ func desktop(ctx context.Context, stop context.CancelFunc, _ *backend.Dashboard,
 	if err != nil {
 		return err
 	}
-	app := application.New(application.Options{Name: "Mimo", Icon: icon, Assets: application.AssetOptions{Handler: mux},
+	desktopRoutes := desktopProcessRoutes(mux, lookupProcess, desktopRevealer())
+	app := application.New(application.Options{Name: "Mimo", Icon: icon, Assets: application.AssetOptions{Handler: desktopRoutes},
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true}, OnShutdown: stop})
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "dashboard", Title: "Mimo", URL: "/live.html", Width: 1240, Height: 820, MinWidth: 600, MinHeight: 480, BackgroundColour: application.NewRGB(22, 24, 29)})
 	menu := app.NewMenu()

@@ -53,7 +53,7 @@
     </div>
     <div class="tools">
       <div class="periods" aria-label="时间范围">
-        <button data-range="60">1 分钟</button><button data-range="180">3 分钟</button><button data-range="300">5 分钟</button>
+        <button data-range="60">1 分钟</button><button data-range="300">5 分钟</button><button data-range="900">15 分钟</button><button data-range="1800">30 分钟</button>
       </div>
       <button id="export" title="导出 JSON 快照" aria-label="导出 JSON 快照"><i data-icon="download"></i></button>
     </div>
@@ -71,6 +71,7 @@
     <div class="track">
       <div id="wave" class="timeline" role="slider" aria-label="CPU 时间轴" tabindex="0">
         <svg viewBox="0 0 1000 200" preserveAspectRatio="none"></svg>
+        <div class="peaks-layer"></div>
         <div class="marker"></div>
       </div>
       <div class="ticks"><span></span><span></span><span></span></div>
@@ -82,7 +83,10 @@
     </div>
     <div id="summary">
       <button id="average" data-tip="区间平均 CPU" aria-label="区间平均 CPU"><i data-icon="activity"></i><b></b></button>
-      <button id="highest" data-tip="定位最高占用" aria-label="定位最高占用"><i data-icon="mountain"></i><b></b></button>
+      <div class="peak-group">
+        <button id="highest" data-tip="定位最高占用" aria-label="定位最高占用"><i data-icon="mountain"></i><b></b></button>
+        <button id="peaks-toggle" popovertarget="peaks-menu" aria-label="峰值列表" title="峰值列表" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+      </div>
       <button id="processes" data-tip="进程数" aria-label="进程数"><i data-icon="app-window"></i><b></b></button>
       <button id="threads" data-tip="线程数" aria-label="线程数"><i data-icon="audio-lines"></i><b></b></button>
     </div>
@@ -126,6 +130,31 @@
   <div class="actions"><span id="selection-count"></span><button id="clear-picks">清空</button><button id="apply-picks">完成</button></div>
 </dialog>
 <div id="gpu-menu" popover></div>
+<div id="peaks-menu" popover role="group" aria-label="峰值列表"></div>
+<dialog id="process-detail" aria-labelledby="proc-name">
+  <div class="proc-head">
+    <div class="proc-title">
+      <h2 id="proc-name"></h2>
+      <small id="proc-meta"></small>
+    </div>
+    <span id="proc-badge" role="status"></span>
+    <button id="proc-close" aria-label="关闭" autofocus><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button>
+  </div>
+  <div id="proc-body">
+    <div class="proc-field" id="proc-path-wrap">
+      <div class="proc-label"><span>文件路径</span><button id="proc-copy-path">复制路径</button></div>
+      <code id="proc-path"></code>
+    </div>
+    <div class="proc-field" id="proc-cmd-wrap">
+      <div class="proc-label"><span>命令行</span><button id="proc-copy-cmd">复制命令</button></div>
+      <code id="proc-cmd"></code>
+    </div>
+    <p id="proc-note" role="status" hidden></p>
+  </div>
+  <div class="proc-actions">
+    <button id="proc-reveal" hidden>打开文件位置</button>
+  </div>
+</dialog>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="settings-heading"><h2 id="settings-title">设置</h2><button id="settings-close" aria-label="关闭" autofocus><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button></div>
   <section>

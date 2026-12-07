@@ -1,12 +1,19 @@
 <p align="center"><img src="cmd/mimo/web/mimo.png" width="80" alt="Mimo"></p>
 <h1 align="center">Mimo</h1>
 <p align="center"><a href="README.md">简体中文</a> · English</p>
-<p align="center">Your computer just stuttered. Which process was busy?</p>
-<p align="center"><a href="#get-started">Get started</a> · <a href="#replay-a-spike">Replay a spike</a> · <a href="#local-mcp-access">MCP</a> · <a href="#build-from-source">Build from source</a></p>
+<p align="center"><strong>Your computer just stuttered. Which process was busy?</strong></p>
+<p align="center"><a href="#get-started">Get started</a> · <a href="#replay-a-spike">Replay a spike</a> · <a href="#coverage">Coverage</a> · <a href="#local-mcp-access">MCP</a> · <a href="#build-from-source">Build from source</a></p>
 
-[![Desktop builds](https://github.com/Rendegou/Mimo/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Rendegou/Mimo/actions/workflows/release.yml)
+<p align="center">
+  <a href="https://github.com/Rendegou/Mimo/actions/workflows/release.yml"><img src="https://github.com/Rendegou/Mimo/actions/workflows/release.yml/badge.svg?branch=main" alt="Desktop builds"></a>
+  <a href="https://github.com/Rendegou/Mimo/releases"><img src="https://img.shields.io/github/v/release/Rendegou/Mimo?display_name=tag" alt="Latest release"></a>
+</p>
 
-Mimo samples system activity once a second and keeps five minutes of charts and rankings in memory. Click a spike to see which processes and threads were busy at that second, even after usage has dropped.
+By the time you open Task Manager, the stutter is already gone. **Mimo** samples system activity once a second and keeps up to **30 minutes** of charts and process/thread rankings in memory with zero continuous disk writes. Even after usage drops, you can jump back to any spike to inspect the exact processes, threads and command lines involved.
+
+- **Per-second spike replay** — Click orange peak markers directly on the chart, pick from the notable peaks menu, or scrub the timeline to lock any second while live sampling keeps running in the background.
+- **Threads, paths and command lines** — Inspect synchronized rankings across CPU, GPU, memory, disk I/O and network. Click any process row to view its live status, executable path and command line, or reveal it in Explorer (read-only).
+- **Lightweight tray + local read-only MCP** — Windows tray cards are drawn with native GDI and closing the dashboard releases the WebView. Optional local MCP lets AI assistants inspect recent spikes.
 
 ![Mimo showing the processes active at a CPU peak](docs/mimo-dashboard.png)
 
@@ -14,74 +21,76 @@ Mimo samples system activity once a second and keeps five minutes of charts and 
 
 ## Windows tray cards
 
-Click Mimo in the notification area, then scroll or use the arrow keys to browse Overview, CPU, Memory, GPU, Disk and Network. Click a preview to switch cards. Click the center card or press **Enter** to open the dashboard. **Esc** dismisses the cards.
+Click Mimo in the notification area, then scroll or use the arrow keys to browse Overview, CPU, Memory, GPU, Disk and Network. Click a preview to switch cards, click the center card or press **Enter** to open the dashboard, and press **Esc** to dismiss.
 
 <p align="center"><img src="docs/tray-overview.png" width="32%" alt="System overview and live CPU trend"> <img src="docs/tray-cpu.png" width="32%" alt="CPU usage and top processes"> <img src="docs/tray-gpu.png" width="32%" alt="GPU model, temperature and power"></p>
 
 ## Get started
 
-Check [Releases](https://github.com/Rendegou/Mimo/releases) first. If no release is available, sign in to GitHub, open a successful [Desktop Release run](https://github.com/Rendegou/Mimo/actions/workflows/release.yml) and download your platform's package under **Artifacts**. Extract the archive. Test builds expire, so you can also [build from source](#build-from-source).
+Download the latest build from [Releases](https://github.com/Rendegou/Mimo/releases) (or grab the newest artifact from a [Desktop Release run](https://github.com/Rendegou/Mimo/actions/workflows/release.yml), or [build from source](#build-from-source)). Windows Scoop and Winget manifest templates live under `packaging/`.
 
-| Platform | Artifact | Launch |
+| Platform | Package | Launch |
 | --- | --- | --- |
-| Windows x64 | `Mimo-windows-amd64` | Keep `Mimo.exe` in a permanent folder and double-click it. Requires WebView2 Runtime. |
-| macOS Apple Silicon / Intel | `Mimo-darwin-arm64` / `Mimo-darwin-amd64` | Extract the inner ZIP and open `Mimo.app`. Ad hoc signed, without Apple notarization. |
-| Linux x64 | `Mimo-linux-amd64` | Extract the tar.gz and run `./Mimo` in a desktop session. Requires GTK 4 and WebKitGTK 6.0. |
+| Windows x64 (primary) | `Mimo.exe` | Keep in a permanent folder and double-click. Portable, requires WebView2 Runtime |
+| macOS Apple Silicon / Intel | `Mimo-darwin-arm64.zip` / `Mimo-darwin-amd64.zip` | Extract and open `Mimo.app`. Ad hoc signed, without Apple notarization |
+| Linux x64 | `Mimo-linux-amd64.tar.gz` | Extract and run `./Mimo` in a desktop session. Requires GTK 4 and WebKitGTK 6.0 |
 
-**On Windows**, double-clicking `Mimo.exe` opens the dashboard. Closing the window keeps sampling active in the tray. Launch again to restore the same process and history. Right-click the tray icon to quit. Launch at login is off by default. When enabled it starts quietly in the tray, as does `Mimo.exe -background`. On macOS and Linux the dashboard opens directly and closing it quits Mimo.
+**Background sampling on Windows**: closing the dashboard keeps sampling active in the tray; launching `Mimo.exe` again restores the same instance and history. Right-click the tray icon to quit. Launch at login is off by default and starts quietly in the tray when enabled (or run `Mimo.exe -background`). On macOS and Linux, closing the window quits Mimo.
 
-**Upgrading from ThreadsMonitor**. Quit the old version from the tray first. Mimo migrates the legacy preferences, GPU selection and MCP key on first launch. On Windows, WebView data moves to `%APPDATA%\Mimo\WebView`, preserving the watch list. An existing Mimo configuration takes precedence. On first run, Mimo updates its previous Windows login entry to use background mode.
+<details>
+<summary>In-app updates, legacy migration and removal</summary>
 
-**In-app updates (Windows x64)**. Select **Check for updates** in Settings, then **Download update**. Mimo contacts this repository's GitHub Releases only on request and verifies the stable EXE's size, SHA-256 and architecture. Cancel or confirm a restart. Restarting clears the five-minute history and keeps settings and watches. The folder must be writable. The previous EXE remains alongside it as `.mimo-update-*.tmp.bak`. Verification relies on GitHub's digest without an independent code signature. Development builds can switch to a stable release. Stable builds only accept newer versions.
+- **In-app updates (Windows x64)**: open Settings and click **Check for updates** → **Download update**. Mimo contacts GitHub Releases only on demand and verifies size, SHA-256 and architecture (without an independent code signature). Confirming restart clears in-memory history while preserving settings and watches. The folder must be writable; the previous EXE is kept as `.mimo-update-*.tmp.bak`.
+- **Upgrading from ThreadsMonitor**: quit the legacy build from the tray first. Mimo migrates language, unit, GPU, MCP key and WebView watch list data (stored in `%APPDATA%\Mimo\WebView`) on first launch and updates the Windows login item to background mode.
+- **Manual updates and removal**: quit Mimo and replace or delete `Mimo.exe`. Turn off launch at login and MCP in Settings before moving or removing the binary.
 
-**Manual updates and removal**. Quit the portable Windows app and replace or delete the EXE. Disable launch at login before moving it, then enable it again at the new location. Before removing Mimo, switch off launch at login and MCP if enabled. Preferences, WebView cache and watch lists may remain in your user profile.
+</details>
 
 ## Replay a spike
 
-1. Select CPU and **5 min**, then click the mountain icon under the chart to find the peak. You can also drag across the chart and release to lock a specific second.
-2. Read the process ranking for that second. Click the metric to change the sort key and the arrow to reverse the order. Filter by name, PID, TID or nonzero readings.
-3. Switch to threads or click **＋** to expand an app into processes (PID) and threads (TID). Watching an app includes future processes with the same name. Individual PID and TID selections also check creation time.
-4. Export JSON from the top right or click play to go live. Review process information before sharing exports. Exiting clears history. Where supported, Mimo compresses older rankings in batches and restores them on replay or export.
+1. **Find the moment** — Pick a time span (1 / 5 / 15 / 30 min), click an orange peak marker on the chart, open the peak list next to the mountain icon, or scrub the timeline to lock any second. Live sampling continues while locked, and sidebar sparklines with a synchronized hairline let you spot correlated spikes across resources at a glance.
+2. **Find the process** — Read the synchronized ranking below. Click the metric to change the sort key, click the arrow to reverse order, or filter by name, PID, TID or nonzero readings.
+3. **Inspect command lines and threads** — Click a process row to check its live status, executable path and command line, copy them, or reveal the executable in its folder. Switch to **Threads** or click **＋** to watch an entire app, specific PID or TID (checked against creation time).
+4. **Keep the snapshot** — Export the current time span as JSON from the top right or click play to resume live view. Supported browsers gzip-compress older ranking batches and restore them on demand during replay or export. Review process names before sharing exports.
 
-Rankings retain up to 15 entries. Filters apply to that list. Use **＋** to find other processes. Your watch list persists, but watch readings are recorded only during live viewing and cannot be backfilled. Processes shorter than one sample interval can be missed.
+Rankings keep up to 15 entries per frame; filters apply to the visible list. Use **＋** to watch processes outside the top 15. Watch history records only while running, exiting clears in-memory history, and processes shorter than the 1-second interval can be missed.
 
 ## Coverage
 
 | Metric | Windows x64 | macOS / Linux |
 | --- | --- | --- |
-| CPU, process and thread rankings, memory | Yes | Subject to permissions |
+| CPU, process & thread rankings, memory | Yes | Subject to permissions |
+| Process path & command line (read-only) | Yes (subject to permissions) | Supported or gracefully degraded |
 | System disk and network rates | Yes | Yes |
-| Process reads and writes | Includes non-disk I/O | Disk I/O where permitted |
-| Per-process network rates | May require approval | Unavailable |
-| Multiple GPUs and per-GPU rankings | Requires GPU Engine counters | Unavailable |
-| Temperature and power | Hardware and driver dependent | Unavailable |
+| Process read/write rates | Process I/O (includes non-disk I/O) | Disk I/O where permitted |
+| Per-process network rates | Yes, on-demand elevation | Unavailable |
+| Multi-GPU utilization & per-GPU rankings | Requires GPU Engine counters | Unavailable |
+| Temperature and power | Hardware/driver dependent (NVML) | Unavailable |
 
-- **GPU**. One query samples all adapters each second. Click the model below the chart to switch. Mimo starts with the busiest adapter and remembers explicit choices. The Windows tray follows the dashboard selection and always shows live readings. A dash indicates missing matching sensors. Utilization uses the busiest engine. App groups show the highest process reading. NVIDIA NVML supplies temperature and power for the model shown on each sensor page.
-- **Network**. Viewing or sorting by network activity starts per-process TCP/UDP tracing. It stops about five seconds after the last request. Local traffic can make totals differ from adapter counters. Mimo aggregates only PIDs, timestamps and byte counts in memory. It stores no addresses or packets. Missing intervals stay blank. System totals remain available if you decline elevation. Only the temporary Windows collector runs elevated and sends aggregate counts over a local connection. The dashboard and MCP retain their existing privileges.
-- **Memory and I/O**. Summing working sets or RSS can count shared pages more than once. Threads share process memory. Windows counts non-disk I/O too. Linux reads `/proc/<pid>/io` and macOS uses `proc_pid_rusage`. Process counters can differ from physical disk throughput.
+<details>
+<summary>Measurement notes, permissions and units</summary>
 
-Switch between English and Simplified Chinese at the bottom of the sidebar. Settings offers light, dark and system appearance and five palettes. Launch at login is off by default and applies only to the current user.
+- **GPU**: one query samples all adapters each second; click the model below the chart to switch. The dashboard and Windows tray share the selected GPU, and the tray always displays live readings. Utilization uses the busiest engine; NVIDIA NVML provides temperature and power.
+- **Network**: viewing or sorting by network starts per-process TCP/UDP tracing and stops about 5 seconds after leaving. Only PIDs, timestamps and byte counts are aggregated in memory (no addresses or packets). System totals stay available without elevation; clicking **Allow collection** elevates only the temporary collector while the dashboard and MCP keep standard privileges.
+- **Memory and I/O**: summing working sets or RSS can double-count shared pages. Windows process I/O includes non-disk operations; Linux reads `/proc/<pid>/io` and macOS uses `proc_pid_rusage`.
+- **Units and appearance**: switch between English and Simplified Chinese at the bottom of the sidebar. Settings provides light, dark and system themes, five palettes, and independent disk (`KB/s`, `MB/s`, `KiB/s`, `MiB/s`) and network (`MB/s`, `MiB/s`, `Mbps`, `Gbps`) units shared across dashboard and tray. Exports and MCP always emit raw bytes per second.
 
-### Rate units
-
-Set disk and network units independently in Settings. **Auto** scales by 1024. For disk, choose KB/s, MB/s, KiB/s or MiB/s. For network, choose MB/s, MiB/s, Mbps or Gbps. The dashboard, process rankings and Windows tray share these preferences across restarts. Exports and MCP keep raw bytes per second.
-
-Use Mbps to compare broadband plans and MB/s for file transfers. For example, 100 Mbps equals 12.5 MB/s or about 11.92 MiB/s.
+</details>
 
 ## Local MCP access
 
-Enable MCP in Settings and select **Copy configuration**. Use a local client that supports Streamable HTTP and custom Authorization headers at `http://127.0.0.1:18762/mcp`. The configuration contains a secret. Keep it out of chats and repositories. MCP starts disabled. Once enabled, the key persists under `Mimo/mcp.key` in your user configuration directory. Turning MCP off stops the listener and deletes the key. Copy a fresh configuration when re-enabling it.
+Enable **MCP · AI access** in Settings and click **Copy config** for any local client supporting Streamable HTTP and custom `Authorization` headers at `http://127.0.0.1:18762/mcp`. The configuration contains a local secret; keep it out of chats and repositories. The key persists under `Mimo/mcp.key` while enabled and is deleted when disabled.
 
-- `mimo_snapshot` returns the latest sample and process and thread rankings.
-- `mimo_peak` returns a peak frame. Choose `cpu`, `gpu`, `memory`, `download` or `upload` for `metric`. Optional `seconds` ranges from 1 to 300 and defaults to 300. Pass an adapter ID from the snapshot as `gpu` to select a GPU.
+- `mimo_snapshot` — returns the latest sample with process and thread rankings.
+- `mimo_peak` — returns a peak frame for `metric` (`cpu`, `gpu`, `memory`, `download`, `upload`), optional `seconds` (defaults to 300, up to 1800 with extended history) and optional `gpu` adapter ID.
 
-Both tools read existing samples only. They cannot start tracing or control processes. Responses include process names and PIDs. Your AI client may forward results to a cloud provider.
+Both tools are strictly read-only and never trigger elevation or control processes. Note that cloud AI clients may send process names and PIDs from tool results to model providers.
 
-Try asking “When did CPU usage peak in the last three minutes? List the top three processes at that second and check for a sampling gap.” Concurrent activity alone cannot prove what caused a stutter.
+> Example prompt: “When did CPU usage peak in the last 15 minutes? List the top three processes at that second and check for sampling gaps.”
 
 ## Build from source
 
-See [go.mod](go.mod) for the Go version. Wails v3 embeds HTML, CSS and JavaScript in the binary. Building requires neither Node.js nor the Wails CLI. On Windows x64, run these commands from the repository root in PowerShell 7.
+See [go.mod](go.mod) for the Go version. Wails v3 embeds the web UI directly into the binary — **neither Node.js nor the Wails CLI is required**. On Windows x64 in PowerShell 7:
 
 ```powershell
 go test -count=1 ./...
@@ -91,31 +100,34 @@ go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o .\bin\desk
 .\bin\desktop\Mimo.exe
 ```
 
-By default, no port opens on first launch. For development only, pass `-port 18761` and open the [local dashboard](http://127.0.0.1:18761/live.html). This grants access to samples and settings. MCP uses a separate port.
+No port is opened by default. For local development only, pass `-port 18761` and open `http://127.0.0.1:18761/live.html`.
 
-On macOS install Xcode Command Line Tools. On Linux install GTK 4, WebKitGTK 6.0 and X11 development packages. Run `go build -tags production -trimpath -o Mimo ./cmd/mimo` on the target platform. For Ubuntu 24.04 errors such as `bwrap: setting up uid map: Permission denied`, see the per-path AppArmor profile in the [build workflow](.github/workflows/release.yml).
+<details>
+<summary>macOS / Linux prerequisites and release workflow</summary>
 
-Pushes to main, pull requests targeting main and manual workflow runs check and package desktop builds. Only a successful `v*` tag build publishes a GitHub Release with SHA-256 checksums.
+- **macOS**: install Xcode Command Line Tools and run `go build -tags production -trimpath -o Mimo ./cmd/mimo`.
+- **Linux**: install GTK 4, WebKitGTK 6.0 and X11 development packages. On Ubuntu 24.04, if you hit `bwrap: setting up uid map: Permission denied`, see the scoped AppArmor profile in [release.yml](.github/workflows/release.yml).
+- **Release pipeline**: pushes to `main` and pull requests build test artifacts; only a passing `v*` tag build publishes a GitHub Release with `SHA256SUMS.txt`.
+
+</details>
 
 ## Repository map
 
-- [Desktop](cmd/mimo) and [dashboard](cmd/mimo/web) contain the window, tray, settings, MCP and embedded UI.
-- [Sampling core](internal/monitor) and [backend](backend) cover counters, history, attribution and subscriptions.
-- [Documentation](docs/README.md) and [measurements](docs/measurement.md) cover CLI tools, benchmarks and prototypes.
-- [Contributing](CONTRIBUTING.md) and [issue forms](https://github.com/Rendegou/Mimo/issues/new/choose) cover validation and bug reports.
+- [Desktop](cmd/mimo) and [dashboard](cmd/mimo/web) — Wails window, native tray, settings, MCP and embedded UI
+- [Sampling core](internal/monitor) and [backend](backend) — OS counters, ring history, attribution and process inspection
+- [Documentation](docs/README.md) and [measurements](docs/measurement.md) — CLI tools, benchmarks and prototypes
+- [Contributing](CONTRIBUTING.md) and [issue forms](https://github.com/Rendegou/Mimo/issues/new/choose) — local verification and bug reports
 
-## Contributors
+## Credits
 
-- [Rendegou](https://github.com/Rendegou) · Project creator, product designer and maintainer
-- [OpenAI Codex](https://openai.com/codex/) · AI-assisted development, testing and documentation
+- [Rendegou](https://github.com/Rendegou) · Creator, product design and maintainer
+- AI-assisted engineering, testing and documentation
 
-## Design and acknowledgments
-
-- [Pranav's Sidebar sub menu](https://x.com/ThatsPranav/status/2091478053025468727) inspired the thread picker's hierarchy, curved guides and hover effects.
-- Stella Peng's [@abtste11a](https://x.com/abtste11a) *Autumn Japan Travel Stack* inspired the tray cards, adjacent previews and scroll interaction.
-- [@wibus_wee](https://x.com/wibus_wee) shared the sidebar reference. Animated icons come from [Kubai Icons](https://icons.kubai.design) under the [MIT license](cmd/mimo/web/Kubai-LICENSE.txt).
-- The Codex Windows client inspired the dark palette. [Magpie](https://github.com/yetone/magpie) informed the [tray and window design](docs/research/04-Magpie与窗口设计.md).
-- [Wails v3](https://github.com/wailsapp/wails) provides the desktop window. See its [MIT license](cmd/mimo/web/Wails-LICENSE.txt).
-- MCP uses the [official Go SDK](https://github.com/modelcontextprotocol/go-sdk). macOS and Linux metrics use [gopsutil](https://github.com/shirou/gopsutil).
+**Design references & open-source dependencies**:
+- [Pranav's Sidebar sub menu](https://x.com/ThatsPranav/status/2091478053025468727) (thread picker hierarchy and guides)
+- Stella Peng's [@abtste11a](https://x.com/abtste11a) *Autumn Japan Travel Stack* (tray card stack and scroll switching)
+- [@wibus_wee](https://x.com/wibus_wee) (sidebar grouping), [Kubai Icons](https://icons.kubai.design) ([MIT](cmd/mimo/web/Kubai-LICENSE.txt))
+- Codex Windows client (dark palette), [Magpie](https://github.com/yetone/magpie) and [tray/window design notes](docs/research/04-Magpie与窗口设计.md)
+- [Wails v3](https://github.com/wailsapp/wails) ([MIT](cmd/mimo/web/Wails-LICENSE.txt)), [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk), [gopsutil](https://github.com/shirou/gopsutil)
 
 The [early prototype](docs/prototypes/concepts/index.html), [three design studies](docs/prototypes/concepts/directions.html) and [hardware view](docs/prototypes/concepts/hardware-cutaway.html) use simulated data.

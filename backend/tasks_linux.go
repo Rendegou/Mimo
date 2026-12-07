@@ -1,10 +1,12 @@
 package backend
 
 import (
-	"github.com/shirou/gopsutil/v4/cpu"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
+
+	"github.com/shirou/gopsutil/v4/cpu"
 )
 
 func stat(data string) (task, bool) {
@@ -21,6 +23,20 @@ func stat(data string) (task, bool) {
 	start, e3 := strconv.ParseUint(fields[19], 10, 64)
 	rss, e4 := strconv.ParseUint(fields[21], 10, 64)
 	return task{name: data[a+1 : b], created: start, ticks: uint64(float64(u+k) * 1e7 / cpu.ClocksPerSec), rss: rss * uint64(os.Getpagesize())}, e1 == nil && e2 == nil && e3 == nil && e4 == nil
+}
+
+// ProcessCreation reads the same start token as the Linux sampler.
+func ProcessCreation(pid uint32) (uint64, error) {
+	data, err := os.ReadFile("/proc/" + strconv.FormatUint(uint64(pid), 10) + "/stat")
+	if err != nil {
+		return 0, err
+	}
+	raw := string(data)
+	row, ok := stat(raw)
+	if !ok || raw[strings.LastIndexByte(raw, ')')+2] == 'Z' {
+		return 0, syscall.ESRCH
+	}
+	return row.created, nil
 }
 
 func tasks() []task {

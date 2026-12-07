@@ -54,12 +54,25 @@ func imagePath(pid uint32) string {
 		return ""
 	}
 	defer windows.CloseHandle(h)
-	var path [1024]uint16
-	size := uint32(len(path))
-	if windows.QueryFullProcessImageName(h, 0, &path[0], &size) != nil {
-		return ""
+	return processImagePath(h)
+}
+
+func processImagePath(h windows.Handle) string {
+	path := make([]uint16, 1024)
+	for {
+		size := uint32(len(path))
+		switch windows.QueryFullProcessImageName(h, 0, &path[0], &size) {
+		case nil:
+			return windows.UTF16ToString(path[:size])
+		case windows.ERROR_INSUFFICIENT_BUFFER:
+			if len(path) == 32768 {
+				return ""
+			}
+			path = make([]uint16, len(path)*2)
+		default:
+			return ""
+		}
 	}
-	return windows.UTF16ToString(path[:size])
 }
 
 func iconPNG(path string) []byte {

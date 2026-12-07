@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/Rendegou/Mimo/backend"
+	"github.com/Rendegou/Mimo/cmd/mimo/web"
 	"log"
 	"net"
 	"net/http"
@@ -13,10 +15,6 @@ import (
 	"os/signal"
 	"strconv"
 	"time"
-
-	monitor "github.com/Rendegou/Mimo"
-	"github.com/Rendegou/Mimo/backend"
-	"github.com/Rendegou/Mimo/cmd/mimo/web"
 )
 
 var assets = web.Assets
@@ -64,6 +62,7 @@ func main() {
 	closeMCP := registerMCP(mux, d)
 	defer closeMCP()
 	registerIcons(mux)
+	registerProcessDetails(mux, lookupProcess, false)
 	mux.HandleFunc("GET /api/threads", func(w http.ResponseWriter, r *http.Request) {
 		snapshot, ok := d.CurrentThreads()
 		if !ok {
@@ -73,38 +72,7 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(snapshot)
 	})
-	samples := func(w http.ResponseWriter, r *http.Request) {
-		var targets []monitor.WatchTarget
-		if r.Method == "POST" {
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&targets) != nil || len(targets) > 128 {
-				w.WriteHeader(400)
-				return
-			}
-		}
-		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
-		for _, detail := range r.URL.Query()["detail"] {
-			d.RequestDetail(detail)
-		}
-		status, frames := d.Since(after)
-		gpuID, pinned := dashboardGPU.resolve(latestCards(frames))
-		var watch []monitor.WatchValue
-		if len(targets) > 0 && len(frames) > 0 {
-			if last := frames[len(frames)-1].Resources; last != nil {
-				watch = d.Watch(targets, last.CapturedMS)
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(struct {
-			GPU       string `json:",omitempty"`
-			GPUPinned bool   `json:",omitempty"`
-			Watch     []monitor.WatchValue
-			Started   string
-			Status    backend.Status
-			Samples   []backend.ResourceFrame
-		}{gpuID, pinned, watch, started, status, frames})
-	}
-	mux.HandleFunc("GET /api/samples", samples)
-	mux.HandleFunc("POST /api/samples", samples)
+	registerSamples(mux, d, started)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/live.html", http.StatusTemporaryRedirect)
 	})

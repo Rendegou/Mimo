@@ -20,3 +20,18 @@ test('five minutes of rankings survive compression, random seeks and export',asy
  for(const i of [52,3,275,55,299,1])assert.equal(JSON.stringify(await fullFrame(history[i])),JSON.stringify(JSON.parse(before)[i]))
  assert.equal(JSON.stringify(await Promise.all(history.map(fullFrame))),before)
 })
+test('thirty minutes (1800 frames) survive batch compression and random seeks',async()=>{
+ const {archiveRows,fullFrame,archives}=vm.runInNewContext(src+';({archiveRows,fullFrame,archives})',{CompressionStream,DecompressionStream,Blob,Response})
+ const history=Array.from({length:1800},(_,i)=>({
+    Sequence:i+1,Resources:{
+      ProcessTop:[{Name:'worker.exe',Created:'134567891234567899',PID:100+(i%50),CPU:i%100}],
+      IOReadTop:[],MemoryTop:null
+    }
+ }))
+ const sampleBefore=JSON.stringify(history[123])
+ await archiveRows(history)
+ assert.ok(archives.has(history[0]))
+ assert.ok(archives.has(history[123]))
+ assert.equal(archives.has(history[1799]),false)
+ assert.equal(JSON.stringify(await fullFrame(history[123])),sampleBefore)
+})

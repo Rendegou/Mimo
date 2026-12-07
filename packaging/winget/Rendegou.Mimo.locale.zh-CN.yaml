@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+
+PackageIdentifier: Rendegou.Mimo
+PackageVersion: 0.2.0
+PackageLocale: zh-CN
+Publisher: Rendegou
+PublisherUrl: https://github.com/Rendegou
+PublisherSupportUrl: https://github.com/Rendegou/Mimo/issues
+PackageName: Mimo
+PackageUrl: https://github.com/Rendegou/Mimo
+License: Freeware
+ShortDescription: 支持按秒回看的桌面资源监控工具，快速定位刚才导致卡顿的进程与线程。
+Description: >-
+  Mimo 每秒采样一次 CPU、GPU、内存、磁盘和网络活动，在内存中保留最近 30 分钟的历史曲线与榜单。
+  即使负载已经回落，也可以一键跳回峰值，查看当时的进程、线程、文件路径和命令行，支持轻量级 Windows 托盘卡片与本机只读 MCP 接入。
+Tags:
+  - 监控
+  - 性能监控
+  - 进程
+  - 资源监视器
+  - cpu
+  - gpu
+  - mcp
+ReleaseNotesUrl: https://github.com/Rendegou/Mimo/releases/tag/v0.2.0
+ManifestType: locale
+ManifestVersion: 1.6.0

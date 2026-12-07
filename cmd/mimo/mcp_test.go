@@ -17,6 +17,22 @@ func (f testFrames) Since(uint64) (backend.Status, []backend.ResourceFrame) {
 	return backend.Status{}, f
 }
 
+func TestMCPPeakWindow(t *testing.T) {
+	frames := testFrames{
+		{Sample: backend.Sample{Sequence: 1, ElapsedNS: int64(time.Second), Host: backend.Percent{Value: 90, Valid: true}}},
+		{Sample: backend.Sample{Sequence: 2, ElapsedNS: int64(1800 * time.Second), Host: backend.Percent{Value: 10, Valid: true}}},
+	}
+	for _, tt := range []struct {
+		seconds int
+		want    uint64
+	}{{-1, 0}, {0, 2}, {1, 2}, {1799, 2}, {1800, 1}, {1801, 0}} {
+		got, err := peakFrame(frames, peakQuery{Metric: "cpu", Seconds: tt.seconds})
+		if (err != nil) != (tt.want == 0) || got.Sequence != tt.want {
+			t.Errorf("seconds=%d: sequence=%d, err=%v, want=%d", tt.seconds, got.Sequence, err, tt.want)
+		}
+	}
+}
+
 func TestMCPHistory(t *testing.T) {
 	frames := testFrames{}
 	for i, v := range []float64{95, 40, 20, 80} {

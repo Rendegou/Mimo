@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: Rendegou.Mimo
+PackageVersion: 0.2.0
+PackageLocale: en-US
+Publisher: Rendegou
+PublisherUrl: https://github.com/Rendegou
+PublisherSupportUrl: https://github.com/Rendegou/Mimo/issues
+PackageName: Mimo
+PackageUrl: https://github.com/Rendegou/Mimo
+License: Freeware
+ShortDescription: Desktop resource monitor with per-second replay for finding which process or thread caused a recent stutter.
+Description: >-
+  Mimo samples CPU, GPU, memory, disk and network activity once a second and keeps up to 30 minutes of history in memory.
+  Jump back to any spike to inspect the busy processes, threads, executable paths and command lines, browse live Windows tray cards,
+  or connect a local AI assistant via read-only MCP.
+Moniker: mimo
+Tags:
+  - monitor
+  - performance
+  - process
+  - system-monitor
+  - task-manager
+  - cpu
+  - gpu
+  - mcp
+ReleaseNotesUrl: https://github.com/Rendegou/Mimo/releases/tag/v0.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

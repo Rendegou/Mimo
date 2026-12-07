@@ -1,0 +1,32 @@
+{
+    "version": "0.2.0",
+    "description": "Desktop resource monitor with 30-minute per-second replay, process/thread peak attribution, native Windows tray cards and read-only local MCP.",
+    "homepage": "https://github.com/Rendegou/Mimo",
+    "license": "Freeware",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/Rendegou/Mimo/releases/download/v0.2.0/Mimo.exe",
+            "hash": "REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS"
+        }
+    },
+    "bin": "Mimo.exe",
+    "shortcuts": [
+        [
+            "Mimo.exe",
+            "Mimo"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/Rendegou/Mimo"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/Rendegou/Mimo/releases/download/v$version/Mimo.exe",
+                "hash": {
+                    "url": "$baseurl/SHA256SUMS.txt"
+                }
+            }
+        }
+    }
+}

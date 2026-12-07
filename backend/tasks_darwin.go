@@ -3,6 +3,7 @@ package backend
 /*
 #include <libproc.h>
 #include <sys/proc_info.h>
+#include <sys/proc.h>
 #include <sys/resource.h>
 static int mimo_io(int pid, uint64_t *out) {
  struct rusage_info_v2 info;
@@ -18,7 +19,34 @@ static int mimo_io(int pid, uint64_t *out) {
 #endif
 */
 import "C"
-import "unsafe"
+import (
+	"syscall"
+	"unsafe"
+)
+
+func darwinCreation(b C.struct_proc_bsdinfo) uint64 {
+	return uint64(b.pbi_start_tvsec)*1e6 + uint64(b.pbi_start_tvusec)
+}
+
+// ProcessCreation reads the same start token as the macOS sampler.
+func ProcessCreation(pid uint32) (uint64, error) {
+	if pid > 1<<31-1 {
+		return 0, syscall.ESRCH
+	}
+	var b C.struct_proc_bsdinfo
+	size := C.int(unsafe.Sizeof(b))
+	n, err := C.proc_pidinfo(C.int(pid), C.PROC_PIDTBSDINFO, 0, unsafe.Pointer(&b), size)
+	if n != size {
+		if err != nil {
+			return 0, err
+		}
+		return 0, syscall.ESRCH
+	}
+	if b.pbi_status == C.SZOMB {
+		return 0, syscall.ESRCH
+	}
+	return darwinCreation(b), nil
+}
 
 func physical(string) bool { return true }
 func tasks() []task {
@@ -44,7 +72,7 @@ func tasks() []task {
 		if name == "" {
 			name = C.GoString(&b.pbi_comm[0])
 		}
-		created := uint64(b.pbi_start_tvsec)*1e6 + uint64(b.pbi_start_tvusec)
+		created := darwinCreation(b)
 		proc := task{pid: uint32(pid), name: name, created: created, ticks: uint64(t.pti_total_user+t.pti_total_system) / 100, rss: uint64(t.pti_resident_size)}
 		var io [2]uint64
 		if C.mimo_io(pid, (*C.uint64_t)(unsafe.Pointer(&io[0]))) != 0 {

@@ -15,14 +15,289 @@ const resources=[
   [tr('热区温度'),'timer','ThermalZoneC','°C']
 ]
 const labels=[tr('区间平均'),tr('定位最高值'),tr('进程数'),tr('线程数')]
-const metrics=[...document.querySelectorAll('#summary button')]
+const metrics=['#average','#highest','#processes','#threads'].map($)
+const historyLimit=Math.max(60,Number(window.historyLimit)||300)
 const valid=Number.isFinite
 const percent=p=>p?.Valid?p.Value:null
 const resourceButtons=[]
-let frames=[],visible=[],index=0,span=300,rank=watched.length?'watch':'cpu'
-let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100
+let frames=[],visible=[],index=0,span=Math.min(300,historyLimit),rank=watched.length?'watch':'cpu'
+let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100,currentPeaks=[]
 let lockedSeq=null,lockedFrame=null,lockedExpired=false
 let session='',connected=false,renderError=false,gpuSyncError=false
+const peaksLayer=wave.querySelector('.peaks-layer')
+const peaksToggle=$('#peaks-toggle'),peaksMenu=$('#peaks-menu')
+const processDialog=$('#process-detail')
+document.querySelectorAll('[data-range]').forEach(b=>{
+  const r=+b.dataset.range
+  b.hidden=r>historyLimit
+})
+function agoLabel(seconds){
+  const s=Math.max(0,Math.round(seconds))
+  if(s<120)return '−'+s+' s'
+  const m=Math.floor(s/60),rem=s%60
+  return rem?'−'+m+'m '+rem+'s':'−'+m+' m'
+}
+function bucketMax(values,maxPoints=60){
+  if(values.length<=maxPoints)return values
+  const out=new Array(maxPoints)
+  for(let i=0;i<maxPoints;i++){
+    const start=Math.floor(i*values.length/maxPoints)
+    const end=Math.max(start+1,Math.floor((i+1)*values.length/maxPoints))
+    let best=null
+    for(let j=start;j<end;j++){
+      const v=values[j]
+      if(valid(v)&&(best===null||v>best))best=v
+    }
+    out[i]=best
+  }
+  return out
+}
+function miniPlot(values,max,color){
+  const pts=bucketMax(values,60)
+  const w=120,h=16,step=w/Math.max(1,pts.length-1)
+  let line='',fill='',prev=false
+  pts.forEach((v,i)=>{
+    if(!valid(v)){prev=false;return}
+    const x=(step*i).toFixed(1)
+    const y=(h-1-(h-2)*Math.min(1,Math.max(0,v/max))).toFixed(1)
+    line+=(prev?'L':'M')+x+' '+y
+    if(!prev)fill+='M'+x+' '+h
+    fill+='L'+x+' '+y
+    if(!valid(pts[i+1])){
+      fill+='L'+x+' '+h+'Z'
+      if(!prev)line+='h0.1'
+    }
+    prev=true
+  })
+  return `<path d="${fill}" fill="${color}" opacity=".14"/><path d="${line}" fill="none" stroke="${color}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><line class="mini-at" x1="0" y1="0" x2="0" y2="${h}" hidden/>`
+}
+function peakLeader(frame,metricIndex=index){
+  if(!frame)return ''
+  if(metricIndex===0)return frame.Top?.[0]?.Name||frame.Resources?.ProcessTop?.[0]?.Name||''
+  const r=frame.Resources
+  if(!r)return ''
+  if(metricIndex===1)return selectedCard(r)?.Top?.[0]?.Name||''
+  if(metricIndex===2)return r.MemoryTop?.[0]?.Name||''
+  if(metricIndex===3)return r.IOReadTop?.[0]?.Name||''
+  if(metricIndex===4)return r.IOWriteTop?.[0]?.Name||''
+  if(metricIndex===5)return r.DownloadTop?.[0]?.Name||''
+  if(metricIndex===6)return r.UploadTop?.[0]?.Name||''
+  return ''
+}
+function findPeaks(list,series,maxCount=5){
+  if(!list.length)return []
+  const candidates=[]
+  for(let i=0;i<series.length;i++){
+    const v=series[i]
+    if(!valid(v)||v<=0)continue
+    let end=i
+    while(end+1<series.length&&series[end+1]===v)end++
+    let left=i-1
+    while(left>=0&&!valid(series[left]))left--
+    let right=end+1
+    while(right<series.length&&!valid(series[right]))right++
+    const gtLeft=left<0||v>series[left]
+    const gtRight=right>=series.length||v>series[right]
+    if(gtLeft&&gtRight&&(left>=0||right<series.length)){
+      candidates.push({index:end,value:v,frame:list[end]})
+    }
+    i=end
+  }
+  if(!candidates.length){
+    let best=-1
+    for(let i=0;i<series.length;i++){
+      if(valid(series[i])&&series[i]>0&&(best<0||series[i]>=series[best]))best=i
+    }
+    if(best>=0)candidates.push({index:best,value:series[best],frame:list[best]})
+  }
+  candidates.sort((a,b)=>b.value-a.value||b.index-a.index)
+  const minGap=Math.max(4,Math.floor(list.length/25))
+  const picked=[]
+  for(const item of candidates){
+    if(picked.every(p=>Math.abs(p.index-item.index)>=minGap)){
+      picked.push(item)
+      if(picked.length>=maxCount)break
+    }
+  }
+  return picked
+}
+function renderSideSparks(){
+  resourceButtons.forEach((b,i)=>{
+    if(b.hidden)return
+    const svg=b.querySelector('.mini-spark')
+    if(!svg)return
+    const values=visible.map(f=>getValue(f,i))
+    const data=values.filter(valid)
+    const max=resources[i][4]||Math.max(1,...data)
+    svg.innerHTML=data.length?miniPlot(values,max,colors[i%5]):''
+  })
+}
+function renderPeakMarkers(){
+  if(peaksToggle)peaksToggle.hidden=!currentPeaks.length
+  if(!peaksLayer)return
+  const denom=Math.max(1,visible.length-1)
+  peaksLayer.replaceChildren(...currentPeaks.map(p=>{
+    const b=document.createElement('button')
+    b.type='button'
+    b.className='peak'
+    const pos=p.index*100/denom
+    const topPct=Math.max(0,Math.min(100,100-p.value*100/scale))
+    b.style.left=pos+'%'
+    b.style.top=topPct+'%'
+    const leader=peakLeader(p.frame)
+    const label=clock(p.frame)+' · '+format(p.value)+(leader?' · '+leader:'')
+    b.title=label
+    b.setAttribute('aria-label',label)
+    b.setAttribute('aria-pressed',String((hover??chosen)===p.index&&!(hover===null&&paused&&lockedExpired)))
+    b.onpointerdown=e=>e.stopPropagation()
+    b.onclick=()=>lock(p.index)
+    return b
+  }))
+}
+function buildPeaksMenu(){
+  if(!peaksMenu)return
+  peaksMenu.replaceChildren()
+  if(!currentPeaks.length)return
+  peaksMenu.append(element('small','',tr('显著峰值')+' · '+resources[index][0]))
+  const activeSeq=currentFrame()?.Sequence
+  for(const p of currentPeaks){
+    const b=document.createElement('button')
+    b.setAttribute('aria-pressed',String(p.frame.Sequence===activeSeq))
+    const t=element('span','pk-time',clock(p.frame))
+    const proc=element('span','pk-proc',peakLeader(p.frame)||'—')
+    const val=element('span','pk-val',format(p.value))
+    b.append(t,proc,val)
+    b.onclick=()=>{peaksMenu.hidePopover();lock(p.index)}
+    peaksMenu.append(b)
+    if(!peakLeader(p.frame)&&archives.has(p.frame)){
+      fullFrame(p.frame).then(full=>{
+        const name=peakLeader(full)
+        if(name&&proc.isConnected)proc.textContent=name
+      })
+    }
+  }
+}
+if(peaksMenu&&peaksToggle){
+  peaksMenu.onbeforetoggle=e=>{
+    if(e.newState!=='open')return
+    buildPeaksMenu()
+    const r=peaksToggle.getBoundingClientRect()
+    const up=r.top>innerHeight-r.bottom
+    peaksMenu.style.left=Math.max(8,Math.min(innerWidth-328,r.left-140))+'px'
+    peaksMenu.style.top=up?'auto':r.bottom+6+'px'
+    peaksMenu.style.bottom=up?innerHeight-r.top+6+'px':'auto'
+  }
+  window.addEventListener('resize',()=>peaksMenu.hidePopover())
+}
+async function copyText(text,button,defaultLabel){
+  try{
+    try{await navigator.clipboard.writeText(text)}
+    catch{
+      const tmp=document.createElement('textarea')
+      tmp.value=text
+      ;(processDialog?.open?processDialog:document.body).append(tmp)
+      tmp.select()
+      const ok=document.execCommand('copy')
+      tmp.remove()
+      if(!ok)throw Error()
+    }
+    if(button){
+      button.textContent=tr('已复制')
+      setTimeout(()=>{button.textContent=tr(defaultLabel)},1500)
+    }
+  }catch{
+    if(button){
+      button.textContent=tr('复制失败')
+      setTimeout(()=>{button.textContent=tr(defaultLabel)},1500)
+    }
+  }
+}
+let procReqID=0,procController=null,procCurrent=null
+function setProcNote(text){
+  const el=$('#proc-note')
+  if(!el)return
+  el.textContent=text
+  el.hidden=!text
+}
+async function openProcessDetail(meta){
+  if(!processDialog||!meta?.row?.PID)return
+  const {row,frame,displayValue}=meta
+  procController?.abort()
+  const controller=procController=new AbortController()
+  const reqId=++procReqID
+  procCurrent={pid:row.PID,created:row.Created}
+  $('#proc-name').textContent=row.Name||'PID '+row.PID
+  const idPart='PID '+row.PID+(row.TID?' · TID '+row.TID:'')
+  $('#proc-meta').textContent=idPart+(frame?' · '+clock(frame):'')+(displayValue?' · '+displayValue:'')
+  const badge=$('#proc-badge')
+  badge.dataset.state=''
+  badge.textContent=tr('查询中…')
+  badge.hidden=false
+  $('#proc-path-wrap').hidden=true
+  $('#proc-cmd-wrap').hidden=true
+  $('#proc-reveal').hidden=true
+  $('#proc-reveal').disabled=false
+  setProcNote('')
+  if(!processDialog.open)processDialog.showModal()
+  const qs=row.Created&&row.Created!=='0'?'?created='+encodeURIComponent(row.Created):''
+  try{
+    const res=await fetch('/api/process/'+encodeURIComponent(row.PID)+qs,{signal:controller.signal,cache:'no-store'})
+    if(reqId!==procReqID)return
+    if(res.status===404||res.status===405||res.status===501){
+      badge.hidden=true
+      setProcNote(tr('当前版本后端暂不支持进程路径查询'))
+      return
+    }
+    if(!res.ok)throw Error()
+    const info=await res.json()
+    if(reqId!==procReqID)return
+    const state=info.Status||'exited'
+    badge.dataset.state=state
+    badge.textContent=tr(state==='running'?'运行中':state==='denied'?'权限受限':'已退出')
+    if(info.Path){
+      $('#proc-path').textContent=info.Path
+      $('#proc-path-wrap').hidden=false
+    }
+    if(info.CommandLine){
+      $('#proc-cmd').textContent=info.CommandLine
+      $('#proc-cmd-wrap').hidden=false
+    }
+    $('#proc-reveal').hidden=!info.CanReveal
+    if(state==='exited')setProcNote(tr('该进程已退出或 PID 已被新进程复用，无法读取实时路径与命令行。'))
+    else if(state==='denied')setProcNote(tr('当前权限不足，无法读取该进程的路径与命令行。'))
+    else if(info.CommandLineDenied)setProcNote(tr('当前权限不足，无法读取命令行参数。'))
+  }catch(err){
+    if(err?.name==='AbortError'||reqId!==procReqID)return
+    badge.hidden=true
+    setProcNote(tr('无法读取进程详情，请稍后重试'))
+  }
+}
+if(processDialog){
+  $('#proc-close').onclick=()=>processDialog.close()
+  processDialog.onclick=e=>{
+    if(e.target!==processDialog)return
+    const r=processDialog.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)processDialog.close()
+  }
+  processDialog.onclose=()=>{procController?.abort();procController=null;procCurrent=null}
+  $('#proc-copy-path').onclick=e=>copyText($('#proc-path').textContent,e.currentTarget,'复制路径')
+  $('#proc-copy-cmd').onclick=e=>copyText($('#proc-cmd').textContent,e.currentTarget,'复制命令')
+  $('#proc-reveal').onclick=async e=>{
+    if(!procCurrent)return
+    const btn=e.currentTarget
+    btn.disabled=true
+    const qs=procCurrent.created&&procCurrent.created!=='0'?'?created='+encodeURIComponent(procCurrent.created):''
+    try{
+      const res=await fetch('/api/process/'+encodeURIComponent(procCurrent.pid)+'/reveal'+qs,{
+        method:'POST',headers:{'X-Mimo-Reveal':'1'}
+      })
+      if(res.status===404)setProcNote(tr('进程已退出或可执行文件不存在'))
+      else if(!res.ok)setProcNote(tr('无法打开文件位置'))
+    }catch{
+      setProcNote(tr('无法打开文件位置'))
+    }finally{btn.disabled=false}
+  }
+}
 const processKey=row=>row.PID+':'+row.Created
 const otherColor='var(--muted)'
 function topProcessColors(s){
@@ -76,7 +351,7 @@ function switchResource(next){
 for(const [i,[name,glyph]] of resources.entries()){
   const b=document.createElement('button')
   b.hidden=window.hostOS!=='windows'&&(i===1||i>=7)
-  b.innerHTML=icon(glyph)+'<span>'+name+'</span><b>—</b>'
+  b.innerHTML=icon(glyph)+'<span>'+name+'</span><b>—</b><svg class="mini-spark" viewBox="0 0 120 16" preserveAspectRatio="none" aria-hidden="true"></svg>'
   b.style.setProperty('--key',colors[i%5])
   b.onclick=()=>switchResource(i)
   $('#resources').append(b)
@@ -459,6 +734,13 @@ async function showRows(s){
       item.innerHTML='<div class="name"><u></u><span></span></div><small></small><div class="rank-meter"><div></div></div><strong></strong>'
       item.querySelector('.name span').textContent=row.Name||'PID '+row.PID
       item.querySelector('.rank-meter').title=tr(systemScale?'占系统总量':'相对于当前榜首')
+      item.onclick=()=>{if(item._rowMeta?.row?.PID)openProcessDetail(item._rowMeta)}
+      item.onkeydown=e=>{
+        if((e.key==='Enter'||e.key===' ')&&item._rowMeta?.row?.PID){
+          e.preventDefault()
+          openProcessDetail(item._rowMeta)
+        }
+      }
     }
     const rowColor=cpuTopColors?(cpuTopColors.get(processKey(row))??otherColor)
       :watchSlotColors?(watchSlotColors.get(key)??metricColor)
@@ -475,6 +757,19 @@ async function showRows(s){
     else if(valueField==='ThreadCount')result.textContent=v.toLocaleString()
     else if(['IORead','IOWrite','Download','Upload'].includes(valueField))result.textContent=parts(v,valueField==='Download'||valueField==='Upload'?5:3).join(' ')
     else result.textContent=v.toFixed(row.TID?3:2)+'%'
+    const canInspect=Boolean(row.PID)
+    item.classList.toggle('inspectable',canInspect)
+    if(canInspect){
+      item.setAttribute('tabindex','0')
+      item.setAttribute('role','button')
+      item.setAttribute('aria-haspopup','dialog')
+      item._rowMeta={row,frame:s,displayValue:result.textContent}
+    }else{
+      item.removeAttribute?.('tabindex')
+      item.removeAttribute?.('role')
+      item.removeAttribute?.('aria-haspopup')
+      item._rowMeta=null
+    }
     return {item,y:old?.y}
   })
   for(const {node} of prior.values())node.remove()
@@ -513,12 +808,27 @@ function readout(){
   $('#dial strong').replaceChildren(digits,suffix)
   $('#dial strong').style.fontSize=digits.length>6?'12cqw':''
   $('#dial span').textContent=valid(n)?'':tr('不可用')
-  resourceButtons.forEach((b,i)=>b.querySelector('b').textContent=format(getValue(s,i),i))
+  const pos=offRange?0:at*100/Math.max(1,visible.length-1)
+  const showAt=!offRange&&(paused||hover!==null)
+  const sparkX=(pos*1.2).toFixed(1)
+  resourceButtons.forEach((b,i)=>{
+    b.querySelector('b').textContent=format(getValue(s,i),i)
+    const line=b.querySelector('.mini-at')
+    if(line){
+      line.hidden=!showAt
+      if(showAt){line.setAttribute('x1',sparkX);line.setAttribute('x2',sparkX)}
+    }
+  })
+  if(peaksLayer){
+    const activeIndex=offRange?-1:at
+    ;[...peaksLayer.children].forEach((btn,i)=>{
+      btn.setAttribute('aria-pressed',String(currentPeaks[i]?.index===activeIndex))
+    })
+  }
   $('#processes b').textContent=s.ProcessesUnavailable?'—':s.Processes
   $('#threads b').textContent=s.ProcessesUnavailable?'—':s.Threads.toLocaleString('en-US')
   $('#back').disabled=offRange||at===0
   $('#forward').disabled=!offRange&&at===visible.length-1
-  const pos=offRange?0:at*100/Math.max(1,visible.length-1)
   wave.style.setProperty('--at',pos+'%')
   wave.style.setProperty('--height',100-percentOfScale+'%')
   wave.querySelector('.marker').hidden=offRange||!valid(n)
@@ -571,15 +881,18 @@ function render(keepHover=false){
   const maximum=Math.max(...data)
   peak=series.lastIndexOf(maximum)
   scale=resources[index][4]||Math.max(1,maximum)
+  currentPeaks=findPeaks(visible,series,5)
   const color=colors[index%5]
   wave.style.setProperty('--accent',color)
   wave.querySelector('svg').innerHTML=plot(series,scale,color,true)
+  renderPeakMarkers()
+  renderSideSparks()
   wave.setAttribute('aria-valuemax',visible.length-1)
   wave.setAttribute('aria-label',resources[index][0]+tr(' 时间轴'))
   $('#title').textContent=resources[index][0]
   const pageTitle='Mimo · '+resources[index][0]
   if(document.title!==pageTitle)document.title=pageTitle
-  $('.ticks span').textContent='−'+Math.round((last.ElapsedNS-visible[0].ElapsedNS)/1e9)+' s'
+  $('.ticks span').textContent=agoLabel((last.ElapsedNS-visible[0].ElapsedNS)/1e9)
   $('.ticks span:last-child').textContent='0'
   $('#average b').textContent=data.length?format(avg(data)):'—'
   $('#highest b').textContent=format(maximum)
@@ -693,7 +1006,7 @@ $('#export').onclick=async()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 document.onkeydown=e=>{
-  if(e.key!=='Escape'||sortMenu.matches(':popover-open')||document.querySelector('dialog[open]'))return
+  if(e.key!=='Escape'||sortMenu.matches(':popover-open')||peaksMenu?.matches(':popover-open')||document.querySelector('dialog[open]'))return
   if($('#summary .pinned'))unpin()
   else resume()
 }
@@ -766,7 +1079,7 @@ async function poll(){
       }
       finishBoot()
       if(Watch)batch.at(-1).Watch=Object.fromEntries(targets.map((t,i)=>[watchKey(t),Watch[i]]))
-      frames=frames.concat(batch).slice(-300)
+      frames=frames.concat(batch).slice(-historyLimit)
       archiveRows(frames)
       render(true)
     }

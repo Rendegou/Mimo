@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
@@ -56,10 +57,10 @@ func StartDashboard(ctx context.Context) (*Dashboard, error) {
 				n++
 			}
 			d.frames = slices.Delete(d.frames, 0, n)
-			for _, s := range view.Samples {
-				if s.Sequence <= last {
-					continue
-				}
+			next, _ := slices.BinarySearchFunc(view.Samples, last+1, func(s Sample, sequence uint64) int {
+				return cmp.Compare(s.Sequence, sequence)
+			})
+			for _, s := range view.Samples[next:] {
 				f := ResourceFrame{Sample: s}
 				if s.Sequence == latest.Sequence && reading.CapturedMS-s.UnixMS < time.Second.Milliseconds() && reading.CapturedMS >= s.UnixMS-20 {
 					f.Resources = &reading

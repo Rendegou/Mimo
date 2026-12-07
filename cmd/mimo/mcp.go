@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	monitor "github.com/Rendegou/Mimo"
 	"github.com/Rendegou/Mimo/backend"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -24,7 +26,7 @@ type frameSource interface {
 
 type peakQuery struct {
 	Metric  string `json:"metric" jsonschema:"cpu, gpu, memory, download or upload"`
-	Seconds int    `json:"seconds,omitempty" jsonschema:"Window from 1 to 300 seconds. Defaults to 300."`
+	Seconds int    `json:"seconds,omitempty" jsonschema:"Window from 1 to 1800 seconds. Defaults to 300."`
 	GPU     string `json:"gpu,omitempty" jsonschema:"Optional GPU ID from mimo_snapshot"`
 }
 
@@ -32,8 +34,8 @@ func peakFrame(frames []backend.ResourceFrame, q peakQuery) (backend.ResourceFra
 	if q.Seconds == 0 {
 		q.Seconds = 300
 	}
-	if q.Seconds < 1 || q.Seconds > 300 {
-		return backend.ResourceFrame{}, errors.New("seconds must be 1..300")
+	if q.Seconds < 1 || q.Seconds > monitor.HistorySize {
+		return backend.ResourceFrame{}, fmt.Errorf("seconds must be 1..%d", monitor.HistorySize)
 	}
 	best := -1.0
 	var result backend.ResourceFrame

@@ -35,8 +35,7 @@ func desktop(ctx context.Context, stop context.CancelFunc, d *backend.Dashboard,
 		}
 	}
 	// Keep executable updates off the optional HTTP preview server.
-	desktopRoutes := http.NewServeMux()
-	desktopRoutes.Handle("/", mux)
+	desktopRoutes := desktopProcessRoutes(mux, lookupProcess, desktopRevealer())
 	updater := &windowsUpdate{client: releaseClient(), quit: stop, lifetime: ctx}
 	desktopRoutes.Handle("/api/update", updater)
 	defer updater.cleanup()

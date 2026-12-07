@@ -66,10 +66,12 @@ func StartDashboard(parent context.Context) (*Dashboard, error) {
 			} else {
 				frame.ElapsedNS = int64(now.at.Sub(origin))
 				d.mu.Lock()
-				if len(d.frames) == m.HistorySize {
-					d.frames = slices.Delete(d.frames, 0, 1)
+				expired := 0
+				for expired < len(d.frames) && (len(d.frames)-expired == m.HistorySize ||
+					frame.ElapsedNS-d.frames[expired].ElapsedNS >= int64(m.HistorySize*time.Second)) {
+					expired++
 				}
-				d.frames = append(d.frames, frame)
+				d.frames = append(slices.Delete(d.frames, 0, expired), frame)
 				d.status.Sequence = seq
 				d.snapshot = snap
 				d.mu.Unlock()

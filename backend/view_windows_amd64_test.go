@@ -98,26 +98,26 @@ func TestPeaksAndGaps(t *testing.T) {
 
 func TestMergeFreezeAndResync(t *testing.T) {
 	v := View{Session: 7}
-	for i := uint64(1); i <= 300; i++ {
+	for i := uint64(1); i <= monitor.HistorySize; i++ {
 		v.merge(1, []monitor.Frame{frame(i, i%100)})
 	}
 	frozen := v.Clone()
 	v.Samples[0].Top[0].PID = 123
-	v.merge(3, []monitor.Frame{frame(301, 40), frame(302, 80)})
-	if len(v.Samples) != 300 || v.Samples[0].Sequence != 3 {
+	v.merge(3, []monitor.Frame{frame(monitor.HistorySize+1, 40), frame(monitor.HistorySize+2, 80)})
+	if len(v.Samples) != monitor.HistorySize || v.Samples[0].Sequence != 3 {
 		t.Fatal("old samples not expired")
 	}
 	if _, ok := v.Find(7, 1); ok {
 		t.Fatal("expired selection moved")
 	}
-	if _, ok := v.Find(8, 301); ok {
+	if _, ok := v.Find(8, monitor.HistorySize+1); ok {
 		t.Fatal("session mismatch accepted")
 	}
 	if s, ok := frozen.Find(7, 1); !ok || s.Top[0].PID != 42 {
 		t.Fatal("frozen data mutated")
 	}
-	v.merge(702, []monitor.Frame{frame(702, 20)})
-	if len(v.Samples) != 1 || v.Samples[0].Sequence != 702 {
+	v.merge(monitor.HistorySize+402, []monitor.Frame{frame(monitor.HistorySize+402, 20)})
+	if len(v.Samples) != 1 || v.Samples[0].Sequence != monitor.HistorySize+402 {
 		t.Fatal("lagged reader failed to resync")
 	}
 	svc := &Service{session: 8}

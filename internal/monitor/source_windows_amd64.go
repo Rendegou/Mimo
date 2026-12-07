@@ -97,6 +97,32 @@ func (p *processSource) validate() error {
 	return validateRows(before, sample, after)
 }
 
+// MatchesCounterCreation checks Process V2 identities used in CPU-only ranks.
+// The caller must hold a live process handle across this PID-based query.
+func MatchesCounterCreation(pid uint32, created uint64) bool {
+	for _, kind := range []Source{SourcePCW, SourcePerf} {
+		p := processSource{kind: kind}
+		var err error
+		if kind == SourcePCW {
+			err = p.pcw.open()
+		} else {
+			err = p.perf.open()
+		}
+		if err != nil {
+			continue
+		}
+		match := false
+		_, err = p.read(func(id uint32, start, _ uint64, _ []byte) {
+			match = match || id == pid && start == created
+		})
+		p.close()
+		if err == nil && match {
+			return true
+		}
+	}
+	return false
+}
+
 // selectBest probes only at startup. NT remains the safe full-snapshot path.
 func (p *processSource) selectBest() error {
 	var warnings []error

@@ -92,6 +92,28 @@ func TestSourceSandwich(t *testing.T) {
 	}
 }
 
+func TestMatchesCounterCreation(t *testing.T) {
+	var source processSource
+	defer source.close()
+	_ = source.selectBest()
+	if source.kind == SourceNT {
+		t.Skip("Process V2 counters unavailable")
+	}
+	self := uint32(os.Getpid())
+	var created uint64
+	if _, err := source.read(func(pid uint32, start, _ uint64, _ []byte) {
+		if pid == self {
+			created = start
+		}
+	}); err != nil || created == 0 {
+		t.Fatalf("sampler has no current creation identity for PID %d: %v", self, err)
+	}
+	if !MatchesCounterCreation(self, created) || MatchesCounterCreation(self, created+1) {
+		t.Fatalf("%s creation identity not distinguished from a stale token", source.kind)
+	}
+	t.Logf("matched live %s creation identity", source.kind)
+}
+
 func TestLiveProcessSources(t *testing.T) {
 	for _, kind := range []Source{SourcePCW, SourcePerf} {
 		t.Run(kind.String(), func(t *testing.T) {

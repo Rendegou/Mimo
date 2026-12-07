@@ -1,9 +1,14 @@
 package main
 
 import (
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"testing"
+
 	monitor "github.com/Rendegou/Mimo"
 	"github.com/Rendegou/Mimo/backend"
-	"testing"
 )
 
 func TestDeckReadingsAndGaps(t *testing.T) {
@@ -73,5 +78,92 @@ func TestTrayRateUnits(t *testing.T) {
 	cards := makeCards([]backend.ResourceFrame{{Resources: &monitor.ResourceSample{ReadBPS: &v, ReceiveBPS: &v, SendBPS: &v}}})
 	if cards[4].primary != "1.00 MB/s" || cards[5].primary != "8.00 Mbps" || cards[5].details[2][1] != "8.00 Mbps" || cards[5].values[0] != 2e6 {
 		t.Fatal(cards[4], cards[5])
+	}
+}
+
+func TestTrayAntiAliasedAlphaSurface(t *testing.T) {
+	rx, tx := 42000.0, 5000.0
+	rd := 130000.0
+	frames := make([]backend.ResourceFrame, 40)
+	for i := range frames {
+		spike := rx
+		if i == 10 || i == 18 || i == 29 {
+			spike = 1800000
+		} else if i == 12 || i == 20 || i == 31 {
+			spike = 900000
+		}
+		v := spike
+		r := rd
+		txv := tx
+		frames[i] = backend.ResourceFrame{
+			Sample: backend.Sample{Host: backend.Percent{Value: 4.3, Valid: true}},
+			Resources: &monitor.ResourceSample{
+				ReadBPS: &r, ReceiveBPS: &v, SendBPS: &txv,
+			},
+		}
+	}
+	p := &trayPanel{
+		shown:    true,
+		scale:    1.5,
+		position: 5, // Network card in center, Disk above, Overview below
+		cards:    makeCards(frames),
+		hot:      -1,
+	}
+	dc, bmp, old, w, h, pix := p.drawDIB()
+	if dc == 0 || len(pix) != w*h*4 {
+		t.Fatalf("drawDIB failed: dc=%v w=%d h=%d len=%d", dc, w, h, len(pix))
+	}
+	defer func() {
+		selectObject.Call(dc, old)
+		deleteObject.Call(bmp)
+		deleteDC.Call(dc)
+	}()
+
+	// Outer transparent corner must be fully transparent.
+	if a := pix[3]; a != 0 {
+		t.Fatalf("expected corner alpha=0, got %d", a)
+	}
+	// Rounded borders must contain smooth semi-transparent anti-aliased pixels.
+	semi := 0
+	for i := 3; i < len(pix); i += 4 {
+		if pix[i] > 0 && pix[i] < 255 {
+			semi++
+		}
+	}
+	if semi < 100 {
+		t.Fatalf("expected smooth anti-aliased edge pixels, got only %d", semi)
+	}
+	// Text regions inside top & center cards must stay fully opaque (alpha=255).
+	for _, pt := range [][2]int{{p.px(45), p.px(22)}, {p.px(45), p.px(75)}, {p.px(80), p.px(120)}} {
+		off := (pt[1]*w + pt[0]) * 4
+		if pix[off+3] != 255 {
+			t.Fatalf("expected opaque card pixel at %v, got alpha=%d", pt, pix[off+3])
+		}
+	}
+
+	if outPath := os.Getenv("MIMO_DUMP_TRAY_PNG"); outPath != "" {
+		img := image.NewNRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				off := (y*w + x) * 4
+				b, g, r, a := float64(pix[off]), float64(pix[off+1]), float64(pix[off+2]), float64(pix[off+3])/255
+				// Composite pre-multiplied BGRA over a pure white background (worst case for fringe/aliasing).
+				inv := 1 - a
+				img.SetNRGBA(x, y, color.NRGBA{
+					R: uint8(min(255, r+255*inv)),
+					G: uint8(min(255, g+255*inv)),
+					B: uint8(min(255, b+255*inv)),
+					A: 255,
+				})
+			}
+		}
+		f, err := os.Create(outPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
