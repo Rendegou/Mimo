@@ -307,3 +307,49 @@ html:has(.live){color-scheme:dark;scrollbar-color:#414751 #16181d;scrollbar-widt
   92%{transform:translateY(-8px) scale(.96,1.05);animation-timing-function:ease-in}
 }
 @media(prefers-reduced-motion:reduce){#loader .track,#loader .orb,#loader .track:before{animation:none}}
+.live #ranking{align-items:center;flex-wrap:wrap}
+#rank-tools{margin-left:auto;display:flex;gap:4px;align-items:center}
+.live #rank-tools[hidden],.live #rank-filter[hidden]{display:none}
+.live #ranking #rank-tools:not([hidden])+#all-threads{margin-left:0}
+.live #ranking #rank-tools button,#rank-filter button{height:32px;display:inline-flex;align-items:center;justify-content:center;padding:0 8px;border-radius:8px;font-size:12px;gap:3px;color:var(--muted)}
+#rank-tools svg,#rank-filter svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#rank-sort svg{width:14px;transition:transform .18s}
+#rank-sort.ascending svg{transform:rotate(180deg)}
+.live #ranking #rank-tools button:hover,.live #ranking #filter-toggle[aria-expanded=true],#rank-filter button:hover,#rank-filter button[aria-pressed=true]{background:#293342;color:#a4cbff}
+#rank-filter{display:flex;align-items:center;gap:9px;flex:none;border-radius:10px;background:#1e2127;padding:4px 6px 4px 12px;margin:0 0 8px;color:var(--muted);font-size:12px}
+#rank-filter input{min-width:0;flex:1;color:var(--ink);font:inherit;font-size:13px;background:transparent;border:none;outline:none}
+#rank-filter:focus-within{box-shadow:inset 0 0 0 1px #74b5ff66}
+#rank-count{font-variant-numeric:tabular-nums;white-space:nowrap}
+.list-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:var(--muted);font-size:12px;min-height:120px;padding:12px 0}
+.thread-scroll .list-empty{min-height:min(100%,190px);height:94%}
+.list-empty strong{font-size:14px;font-weight:550;color:var(--ink)}
+.empty-mark{width:56px;height:44px;color:#a8b8ce}
+.empty-mark circle{fill:#1c1f25}
+.live .list-empty button,#thread-list .list-empty button{font-size:12px;color:#a7ccff;background:#263447;border-radius:8px;padding:7px 13px;margin-top:6px}
+.live .list-empty button:hover,#thread-list .list-empty button:hover{background:#334861}
+@media(max-width:800px){.live #ranking button[data-rank]{padding-inline:8px}.live #ranking{gap:2px}}
+@media(max-width:500px){.live #ranking button[data-rank]{padding-inline:5px;font-size:12px}.live #ranking #rank-tools button{padding:0 4px}#rank-tools{gap:0}#rank-filter{gap:4px}#rank-count{font-size:10px}}
+/* Collapse the whole row so the table follows the filter without a jump. */
+#filter-fold{flex:none;display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .26s cubic-bezier(.2,.75,.22,1),opacity .18s}
+#filter-fold[inert]{grid-template-rows:0fr;opacity:0}
+.fold-clip{min-height:0;overflow:hidden}
+#rank-filter{transition:transform .26s cubic-bezier(.2,.75,.22,1)}
+#filter-fold[inert] #rank-filter{transform:translateY(-9px)}
+#filter-toggle circle{fill:var(--paper);transition:transform .3s cubic-bezier(.2,.85,.25,1.35)}
+#filter-toggle[aria-expanded=true] circle:first-of-type{transform:translateX(5px)}
+#filter-toggle[aria-expanded=true] circle:last-of-type{transform:translateX(-5px)}
+.live #ranking #rank-tools #rank-sort,.live #ranking #rank-tools #sort-field{padding:0 5px;white-space:nowrap}
+#rank-tools #sort-field svg{width:12px;height:12px}
+#rank-tools #rank-sort{margin-left:-5px}
+#sort-menu{position:fixed;inset:auto;margin:0;padding:5px;width:184px;overflow-y:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 38px #0003;scrollbar-width:thin}
+.sort-group{padding:2px}
+.sort-group+.sort-group{border-top:1px solid var(--rule);margin-top:4px;padding-top:5px}
+.sort-group small{display:block;font-size:11px;color:var(--muted);padding:4px 10px}
+.sort-group button{width:100%;font-size:13px;justify-content:space-between;padding:6px 10px;color:var(--ink)}
+.sort-group button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.sort-group button[aria-pressed=true]:after{content:'✓'}
+@media(prefers-reduced-motion:no-preference){#sort-menu:popover-open{animation:unfold .18s ease-out}}
+@media(prefers-reduced-motion:reduce){#filter-fold,#rank-filter,#filter-toggle circle,#rank-sort svg{transition:none}}
+@media(max-width:560px){.live #ranking #rank-tools #sort-field{padding-inline:3px}#rank-tools #sort-field svg{display:none}.live #ranking #rank-tools #rank-sort{padding-inline:3px;margin:0}}
+#rows .list-empty>span{max-width:42em;padding-inline:14px;text-align:center;line-height:1.6}
+#sort-menu{overscroll-behavior:contain}

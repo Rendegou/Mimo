@@ -46,8 +46,11 @@ func TestNativeSampler(t *testing.T) {
 	t.Fatal("no matching thread with a valid baseline")
 }
 func TestWatchIdentityAndReset(t *testing.T) {
-	d := Dashboard{snapshot: m.ThreadSnapshot{Total: 100, CapturedMS: 1, Names: map[uint32]string{5: "Test"}, ProcessIDs: map[uint32]string{5: "12"}, ProcessDelta: map[uint32]int64{5: 4}}}
+	d := Dashboard{snapshot: m.ThreadSnapshot{Total: 100, CapturedMS: 1, Names: map[uint32]string{5: "Test"}, ProcessIDs: map[uint32]string{5: "12"}, ProcessDelta: map[uint32]int64{5: 4}, ProcessBytes: map[uint32]uint64{5: 1234}}}
 	v := d.Watch([]m.WatchTarget{{PID: 5, Created: 10}, {Name: "test"}, {PID: 5, Created: 12}}, 1)
+	if v[0].Bytes != nil || v[1].Bytes == nil || *v[1].Bytes != 1234 || *v[2].Bytes != 1234 {
+		t.Fatal(v)
+	}
 	if v[0].Count != 0 || v[1].CPU == nil || *v[1].CPU != 4 || v[2].Count != 1 || d.Watch(nil, 2) != nil {
 		t.Fatal(v)
 	}

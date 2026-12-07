@@ -101,16 +101,58 @@ func TestResourceCapture(t *testing.T) {
 func TestWatchGroupAndReusedProcess(t *testing.T) {
 	now := time.Now()
 	r := ResourceSampler{last: now, threadTotal: 1000, processes: map[uint32]processReading{
-		42: {name: "Browser.exe", created: 22, delta: 40},
+		42: {name: "Browser.exe", created: 22, bytes: 400, delta: 40},
 		43: {name: "browser.exe", created: 23, delta: 10},
-		44: {name: "browser.exe", created: 24, delta: -1},
+		44: {name: "browser.exe", created: 24, bytes: 100, delta: -1},
 		45: {name: "other.exe", created: 25, delta: 0},
 	}}
 	v := r.Watch([]WatchTarget{
 		{Name: "BROWSER.EXE"}, {PID: 42, Created: 21}, {PID: 42, Created: 22},
 		{PID: 44, Created: 24}, {PID: 45, Created: 25},
 	}, now.UnixMilli())
+	if v[0].Bytes == nil || *v[0].Bytes != 500 || v[1].Bytes != nil || *v[2].Bytes != 400 || *v[3].Bytes != 100 {
+		t.Fatal("watch memory mismatch", v)
+	}
 	if v[0].Count != 3 || *v[0].CPU != 5 || v[1].Count != 0 || v[1].CPU != nil || *v[2].CPU != 4 || v[3].CPU != nil || v[3].Count != 1 || *v[4].CPU != 0 {
 		t.Fatalf("group, recycled, baseline and idle values: %+v", v)
+	}
+}
+
+func TestProcessMetricRankingAndWatch(t *testing.T) {
+	r := ResourceSampler{prev: map[threadKey]uint64{}, next: map[threadKey]uint64{}}
+	start := time.Now()
+	take := func(n int, created, read, write uint64) ResourceSample {
+		b := ntTestRecord()
+		binary.LittleEndian.PutUint64(b[32:], created)
+		binary.LittleEndian.PutUint64(b[232:], read)
+		binary.LittleEndian.PutUint64(b[240:], write)
+		var s ResourceSample
+		r.reduce(&s, b, 1000+uint64(n)*100, start.Add(time.Duration(n)*500*time.Millisecond))
+		return s
+	}
+	if s := take(0, 1, 100, 500); s.IOReadTop != nil || len(s.ThreadCountTop) != 1 || s.ThreadCountTop[0].Value != 1 {
+		t.Fatal(s)
+	}
+	s := take(1, 1, 200, 550)
+	if len(s.IOReadTop) != 1 || len(s.IOWriteTop) != 1 || s.IOReadTop[0].Value != 200 || s.IOWriteTop[0].Value != 100 {
+		t.Fatal(s)
+	}
+	for _, v := range r.Watch([]WatchTarget{{Name: "x"}, {PID: 42, Created: 1}}, r.last.UnixMilli()) {
+		if v.ThreadCount == nil || *v.ThreadCount != 1 || v.IORead == nil || *v.IORead != 200 || v.IOWrite == nil || *v.IOWrite != 100 {
+			t.Fatal(v)
+		}
+	}
+	if s := take(2, 1, 1, 0); len(s.IOReadTop) != 0 || len(s.IOWriteTop) != 0 {
+		t.Fatal("counter rollback")
+	}
+	if s := take(3, 2, 100, 500); len(s.IOReadTop) != 0 || len(s.IOWriteTop) != 0 {
+		t.Fatal("PID reuse")
+	}
+	var top []ProcessMetric
+	for i := 1; i <= 50; i++ {
+		top = addMetric(top, uint32(i), processReading{}, float64(i))
+	}
+	if len(top) != DashboardLimit || top[0].Value != 50 || top[len(top)-1].Value != 51-DashboardLimit {
+		t.Fatal(top)
 	}
 }

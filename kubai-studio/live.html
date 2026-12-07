@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="fusion.css">
 <link rel="stylesheet" href="dial.css">
 <link rel="stylesheet" href="graphite.css">
+<link rel="stylesheet" href="settings.css">
 <script defer src="kubai.js"></script>
 <script defer src="common.js"></script>
 <script defer src="locale.js"></script>
@@ -16,6 +17,7 @@
 <script defer src="dial.js"></script>
 <script defer src="threads.js"></script>
 <script defer src="live.js"></script>
+<script defer src="settings.js"></script>
 </head>
 <body class="fusion live">
 <div id="loader" role="status" aria-label="等待首个采样…">
@@ -35,6 +37,7 @@
   <div class="machine">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
     <button id="language" popovertarget="languages" aria-label="语言"><span></span><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
+    <button id="open-settings" aria-haspopup="dialog" aria-label="设置" title="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.4 4 .6-2h4l.6 2 2.2 1.3 2.1-.5 2 3.4-1.5 1.6v4.4l1.5 1.6-2 3.4-2.1-.5-2.2 1.3-.6 2h-4l-.6-2-2.2-1.3-2.1.5-2-3.4 1.5-1.6V9.8L3.1 8.2l2-3.4 2.1.5Z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
     <div popover id="languages"><button lang="zh-CN">简体中文</button><button lang="en">English</button></div>
   </div>
 </aside>
@@ -90,8 +93,21 @@
       <button data-rank="memory">内存</button>
       <button data-rank="quality">采样</button>
       <button data-rank="watch" hidden>关注</button>
+      <div id="rank-tools">
+        <button id="sort-field" popovertarget="sort-menu" title="排序依据" aria-label="排序依据"><span>CPU</span><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
+        <button id="rank-sort" title="切换排序" aria-label="切换排序"><svg viewBox="0 0 20 20"><path d="M10 3v14m-5-5 5 5 5-5"/></svg></button>
+        <button id="filter-toggle" aria-label="筛选列表" title="筛选列表" aria-expanded="false" aria-controls="rank-filter"><svg viewBox="0 0 20 20"><path d="M2 6h16M2 14h16"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg></button>
+      </div>
       <button id="all-threads" aria-haspopup="dialog" title="添加监控" aria-label="添加监控"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
     </div>
+    <div id="sort-menu" popover role="group" aria-label="排序依据"></div>
+    <div id="filter-fold" inert><div class="fold-clip">
+    <div id="rank-filter">
+      <i data-icon="search"></i><input type="search" placeholder="进程名、PID 或 TID" aria-label="筛选列表">
+      <span id="rank-count"></span><button id="active-only" aria-pressed="false">仅活跃</button>
+      <button id="filter-close" aria-label="关闭筛选"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button>
+    </div>
+    </div></div>
     <div id="rows"></div>
   </section>
   <div id="bubble" hidden></div>
@@ -107,6 +123,24 @@
   <div class="thread-scroll"></div>
   <div id="picks"></div>
   <div class="actions"><span id="selection-count"></span><button id="clear-picks">清空</button><button id="apply-picks">完成</button></div>
+</dialog>
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="settings-heading"><h2 id="settings-title">设置</h2><button id="settings-close" aria-label="关闭" autofocus><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button></div>
+  <section>
+    <h3 id="mode-title">外观</h3>
+    <div class="modes" role="group" aria-labelledby="mode-title">
+      <button data-mode="system"><span></span>跟随系统</button>
+      <button data-mode="light"><span></span>浅色</button>
+      <button data-mode="dark"><span></span>深色</button>
+    </div>
+    <div class="setting-line"><h3 id="palette-title">配色</h3><small id="palette-name"></small></div>
+    <div id="palettes" role="group" aria-labelledby="palette-title"></div>
+  </section>
+  <section class="setting-line startup">
+    <div><h3 id="startup-title">开机自启动</h3><small id="startup-help">登录系统后自动启动 Mimo</small></div>
+    <button id="startup" role="switch" aria-checked="false" aria-labelledby="startup-title" aria-describedby="startup-help" disabled></button>
+  </section>
+  <div id="settings-error" role="status" hidden></div>
 </dialog>
 </body>
 </html>

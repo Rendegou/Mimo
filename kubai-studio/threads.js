@@ -10,6 +10,12 @@ try{
   const saved=JSON.parse(localStorage.getItem(storageKey))
   if(Array.isArray(saved))watched=saved.filter(t=>typeof t?.Name==='string' && /^\d+$/.test(t.Created)).slice(0,128)
 }catch{}
+// Only app-level subscriptions follow the executable rename. Never retarget an instance.
+if(window.hostOS==='windows' && watched.some(t=>!t.PID && /^threadsmonitor\.exe$/i.test(t.Name))){
+  const migrated=watched.map(t=>!t.PID && /^threadsmonitor\.exe$/i.test(t.Name)?{...t,Name:'Mimo.exe'}:t)
+  watched=[...new Map(migrated.map(t=>[watchKey(t),t])).values()]
+  try{localStorage.setItem(storageKey,JSON.stringify(watched))}catch{}
+}
 watchTab.hidden=!watched.length
 let draft,request,groups=[],snapshot
 function element(tag,cls,text){
@@ -139,7 +145,22 @@ function branch(parent,items,depth,expand=false){
   }
   more()
 }
+function emptyList(root,title,detail,action,reset){
+  const panel=element('div','list-empty')
+  panel.setAttribute('role','status')
+  const mark=element('div','empty-mark')
+  mark.innerHTML='<svg viewBox="0 0 56 48" aria-hidden="true"><path d="M8 33a15 15 0 0 1 30 0" fill="currentColor"/><circle cx="20" cy="26" r="3.2"/><circle cx="28" cy="26" r="3.2"/><path d="M5 33h35M38 18l5-5m-10 2 1-6m6 14 7-1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+  panel.append(mark,element('strong','',title))
+  if(detail)panel.append(element('span','',detail))
+  if(reset){
+    const button=element('button','',action)
+    button.onclick=reset
+    panel.append(button)
+  }
+  root.replaceChildren(panel)
+}
 function filterThreads(){
+  if(!snapshot)return
   const q=query.value.trim().toLowerCase()
   const numeric=/^\d+$/.test(q)
   let items=groups
@@ -149,7 +170,14 @@ function filterThreads(){
   }else if(q)items=groups.filter(g=>g.target.Name.toLowerCase().includes(q))
   tree.replaceChildren()
   tree.scrollTop=0
-  if(!items.length)tree.textContent=tr('没有匹配的线程')
+  $('#thread-info').textContent=q?items.length+' / '+groups.length:groups.length.toLocaleString()
+  $('.tree-head>span:last-child').hidden=!items.length
+  if(!items.length){
+    if(q)emptyList(tree,tr('没有匹配项'),tr('试试应用名称、PID 或 TID'),tr('清除搜索'),()=>{
+      query.value='';filterThreads();query.focus()
+    })
+    else emptyList(tree,tr('暂无可用进程'),'',tr('刷新快照'),loadThreads)
+  }
   branch(tree,items,0,numeric)
   updatePicks()
 }
@@ -175,6 +203,7 @@ async function loadThreads(){
 $('#all-threads').onclick=()=>{
   draft=new Map(watched.map(t=>[watchKey(t),t]))
   query.value=''
+  $('.tree-head>span:last-child').hidden=false
   updatePicks()
   $('#thread-title').textContent=tr('应用与线程')
   threadDialog.showModal()
@@ -187,7 +216,9 @@ $('#apply-picks').onclick=()=>{
   catch{$('#thread-info').textContent=tr('保存失败');return}
   watched=next
   watchTab.hidden=!watched.length
-  rank=watched.length?'watch':'thread'
+  resetFilter()
+  rank=watched.length?'watch':index===2?'memory':'cpu'
+  resetSort()
   threadDialog.close()
   resume()
 }

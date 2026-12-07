@@ -3,6 +3,7 @@ package monitor
 import (
 	"bytes"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -18,6 +19,7 @@ var (
 )
 
 type resourceCounters struct {
+	byPID   map[uint32]float64
 	query   uintptr
 	handles [7]uintptr
 	buffer  []byte
@@ -46,10 +48,18 @@ func (c *resourceCounters) open(includeGPU bool) {
 	c.buffer = make([]byte, 4096)
 }
 
+func (c *resourceCounters) openGPU() {
+	if code, _, _ := openQuery.Call(0, 0, uintptr(unsafe.Pointer(&c.query))); code != 0 {
+		return
+	}
+	path, _ := syscall.UTF16PtrFromString(`\GPU Engine(*)\Utilization Percentage`)
+	addCounter.Call(c.query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&c.handles[6])))
+	c.buffer = make([]byte, 64<<10)
+}
 func (c *resourceCounters) close() {
 	if c.query != 0 {
 		closeQuery.Call(c.query)
-		c.query = 0
+		*c = resourceCounters{}
 	}
 }
 
@@ -90,14 +100,25 @@ func (c *resourceCounters) value(index int) *float64 {
 				continue
 			}
 			if gpu {
+				// Idle engines dominate on multi-adapter systems. Avoid decoding them.
+				if item.Value == 0 {
+					valid = true
+					continue
+				}
 				off := item.Name - uintptr(unsafe.Pointer(&c.buffer[0]))
 				if off >= uintptr(len(c.buffer)) || off%2 != 0 {
 					continue
 				}
 				name := syscall.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&c.buffer[off])), (len(c.buffer)-int(off))/2))
-				_, engine, ok := strings.Cut(name, "_luid_")
+				prefix, engine, ok := strings.Cut(name, "_luid_")
 				if !ok {
 					continue
+				}
+				if c.byPID != nil && strings.HasPrefix(prefix, "pid_") {
+					if id, err := strconv.ParseUint(prefix[4:], 10, 32); err == nil {
+						pid := uint32(id)
+						c.byPID[pid] = min(100, max(c.byPID[pid], item.Value))
+					}
 				}
 				engines[engine] += item.Value
 				result = min(100, max(result, engines[engine]))

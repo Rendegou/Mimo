@@ -115,3 +115,11 @@ func (d *Dashboard) Watch(targets []monitor.WatchTarget, captured int64) []monit
 	}
 	return d.sensors.Watch(targets, captured)
 }
+
+func (d *Dashboard) RequestDetail(metric string) {
+	d.sensorMu.Lock()
+	defer d.sensorMu.Unlock()
+	if d.sensors != nil {
+		d.sensors.RequestDetail(metric)
+	}
+}

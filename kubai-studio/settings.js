@@ -1,0 +1,88 @@
+// The first colour is the primary chart colour. Companion colours distinguish resources.
+const palettes={
+  sky:['晴空',['#74b5ff','#a5a2ff','#f4b575','#e299bd','#67cbb6'],['#246ac4','#6657c5','#ad6419','#b04074','#087e71']],
+  mint:['薄荷',['#64d6b3','#7abce8','#d8c67e','#b6a6fa','#ec9e97'],['#078367','#2574af','#92721d','#7250c2','#b34d45']],
+  iris:['鸢尾',['#b3a2ff','#f09cc3','#7bbdf2','#eeb97d','#77cdb3'],['#7755c8','#ba4782','#286eb3','#a45e0b','#127859']],
+  peach:['蜜桃',['#ff9f8e','#edc375','#e896ba','#b4a7ff','#80d0d4'],['#c3513d','#9b680e','#af477e','#7452b7','#15767e']],
+  amber:['琥珀',['#f8bd64','#ec8f79','#97c49c','#93b6fc','#dca9ea'],['#a86408','#b64936','#387944','#3267b4','#8a449b']]
+}
+const settings=$('#settings'),systemLight=matchMedia('(prefers-color-scheme: light)')
+const startupButton=$('#startup'),settingsError=$('#settings-error')
+let mode='dark',palette='sky'
+try{
+  const saved=JSON.parse(localStorage.getItem('mimo.appearance'))
+  if(['dark','light','system'].includes(saved?.mode))mode=saved.mode
+  if(Object.hasOwn(palettes,saved?.palette))palette=saved.palette
+}catch{}
+function settingsMessage(key){
+  settingsError.hidden=!key
+  settingsError.textContent=key?tr(key):''
+}
+function applyAppearance(save=false){
+  const light=mode==='light'||(mode==='system'&&systemLight.matches)
+  document.documentElement.dataset.theme=light?'light':'dark'
+  const [name,darkSet,lightSet]=palettes[palette]
+  colors.splice(0,colors.length,...(light?lightSet:darkSet))
+  document.body.style.setProperty('--accent',colors[0])
+  document.body.style.setProperty('--companion',colors[1])
+  resourceButtons.forEach((button,i)=>button.style.setProperty('--key',colors[i%colors.length]))
+  $('#palette-name').textContent=tr(name)
+  settings.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))
+  settings.querySelectorAll('[data-palette]').forEach(b=>{
+    b.setAttribute('aria-pressed',b.dataset.palette===palette)
+    b.style.setProperty('--swatch',palettes[b.dataset.palette][light?2:1][0])
+  })
+  if(frames.length){
+    $('#rows').replaceChildren()
+    render()
+  }
+  if(save){
+    try{localStorage.setItem('mimo.appearance',JSON.stringify({mode,palette}))}
+    catch{settingsMessage('外观偏好保存失败')}
+  }
+}
+for(const b of settings.querySelectorAll('[data-mode]')){
+  b.querySelector('span').innerHTML='<svg viewBox="0 0 108 60" aria-hidden="true"><rect width="108" height="60" fill="var(--preview)"/><path d="M0 0h28v60H0z" fill="var(--preview-side)"/><path d="M7 11h14M7 28h14M7 36h10M37 11h19" stroke="var(--preview-text)" stroke-width="3" stroke-linecap="round"/><path d="M7 20h14" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/><path d="M37 44l9-9 8 4 13-18 12 14 8-6 11 10v10H37Z" fill="var(--accent)" opacity=".16"/><path d="M37 44l9-9 8 4 13-18 12 14 8-6 11 10" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" fill="none"/></svg>'
+  if(b.dataset.mode==='system')b.firstElementChild.append(b.querySelector('svg').cloneNode(true))
+  b.onclick=()=>{mode=b.dataset.mode;applyAppearance(true)}
+}
+for(const [key,[name]] of Object.entries(palettes)){
+  const b=document.createElement('button')
+  b.dataset.palette=key
+  b.title=tr(name)
+  b.setAttribute('aria-label',b.title)
+  b.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>'
+  b.onclick=()=>{palette=key;applyAppearance(true)}
+  $('#palettes').append(b)
+}
+systemLight.addEventListener('change',()=>{if(mode==='system')applyAppearance()})
+applyAppearance()
+let pendingStartup=false
+async function syncStartup(value){
+  if(pendingStartup)return
+  pendingStartup=true
+  startupButton.disabled=true
+  settingsMessage('')
+  try{
+    const response=await fetch('/api/startup',value===undefined?{cache:'no-store'}:{method:'POST',headers:{'X-Mimo-Startup':String(value)}})
+    if(!response.ok)throw Error()
+    const enabled=await response.json()
+    if(typeof enabled!=='boolean'||(value!==undefined&&enabled!==value))throw Error()
+    startupButton.setAttribute('aria-checked',enabled)
+    startupButton.disabled=false
+  }catch{
+    settingsMessage(value===undefined?'无法读取登录项，请重新打开设置':'无法更新登录项，请检查系统权限')
+    startupButton.disabled=value===undefined
+  }finally{pendingStartup=false}
+}
+startupButton.onclick=()=>syncStartup(startupButton.getAttribute('aria-checked')!=='true')
+$('#open-settings').onclick=()=>{
+  settings.showModal()
+  syncStartup()
+}
+$('#settings-close').onclick=()=>settings.close()
+settings.onclick=e=>{
+  if(e.target!==settings)return
+  const r=settings.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)settings.close()
+}

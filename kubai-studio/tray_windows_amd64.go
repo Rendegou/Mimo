@@ -87,7 +87,7 @@ func runTray(ctx context.Context, d *backend.Dashboard, open func()) error {
 		return fmt.Errorf("register tray: %v", err)
 	}
 	// A hidden top-level window also receives Explorer's TaskbarCreated broadcast.
-	hwnd, _, err := user.NewProc("CreateWindowExW").Call(0x80088, uintptr(unsafe.Pointer(cls.Name)), uintptr(unsafe.Pointer(wide("ThreadsMonitor · 状态"))), 0x80000000, 0, 0, cardW, cardH, 0, 0, cls.Instance, 0)
+	hwnd, _, err := user.NewProc("CreateWindowExW").Call(0x80088, uintptr(unsafe.Pointer(cls.Name)), uintptr(unsafe.Pointer(wide("Mimo · 状态"))), 0x80000000, 0, 0, cardW, cardH, 0, 0, cls.Instance, 0)
 	if hwnd == 0 {
 		return fmt.Errorf("tray window: %v", err)
 	}

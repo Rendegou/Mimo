@@ -19,7 +19,7 @@ import (
 	"threadsmonitor/backend"
 )
 
-//go:embed mimo.png live.html common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
+//go:embed mimo.png live.html settings.js common.js desktop.js dial.js threads.js live.js kubai.js *.css *-LICENSE.txt
 var assets embed.FS
 
 func main() {
@@ -37,6 +37,7 @@ func main() {
 	started := strconv.FormatInt(time.Now().UnixNano(), 10)
 	mux := http.NewServeMux()
 	registerLanguage(mux)
+	registerStartup(mux)
 	registerIcons(mux)
 	mux.HandleFunc("GET /api/threads", func(w http.ResponseWriter, r *http.Request) {
 		snapshot, ok := d.CurrentThreads()
@@ -56,6 +57,9 @@ func main() {
 			}
 		}
 		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+		if detail := r.URL.Query().Get("detail"); detail != "" {
+			d.RequestDetail(detail)
+		}
 		status, frames := d.Since(after)
 		var watch []monitor.WatchValue
 		if len(targets) > 0 && len(frames) > 0 {

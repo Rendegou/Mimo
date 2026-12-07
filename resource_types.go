@@ -4,7 +4,18 @@ package monitor
 // missing counter, a failed query or an interval without a usable baseline.
 const DashboardLimit = 15
 
+// ProcessMetric is a bounded ranking of per-process counters.
+type ProcessMetric struct {
+	PID     uint32
+	Created uint64 `json:",string"`
+	Name    string
+	Value   float64
+}
+
 type ResourceSample struct {
+	GPUProcessTop, DownloadTop, UploadTop  []ProcessMetric `json:",omitempty"`
+	GPUState, NetworkState                 string          `json:",omitempty"`
+	ThreadCountTop, IOReadTop, IOWriteTop  []ProcessMetric
 	ProcessTop                             []ThreadUsage
 	CapturedMS                             int64
 	CaptureUS                              int64
@@ -35,12 +46,14 @@ type ThreadUsage struct {
 // ThreadSnapshot uses one process-name entry per PID. CPU time is the
 // interval delta in Windows 100 ns units. A negative delta has no baseline.
 type ThreadSnapshot struct {
-	CapturedMS   int64
-	Total        uint64
-	Names        map[uint32]string
-	ProcessIDs   map[uint32]string
-	ProcessDelta map[uint32]int64
-	Rows         []ThreadDetail
+	CapturedMS     int64
+	Total          uint64
+	Names          map[uint32]string
+	ProcessIDs     map[uint32]string
+	ProcessDelta   map[uint32]int64
+	ProcessThreads map[uint32]uint32 `json:"-"`
+	ProcessBytes   map[uint32]uint64 `json:"-"`
+	Rows           []ThreadDetail
 }
 
 type ThreadDetail struct {
@@ -59,8 +72,12 @@ type WatchTarget struct {
 	Created uint64 `json:",string"`
 }
 type WatchValue struct {
-	Count int
-	CPU   *float64
+	GPUProcess, Download, Upload *float64 `json:",omitempty"`
+	ThreadCount                  *uint32
+	IORead, IOWrite              *float64
+	Bytes                        *uint64
+	Count                        int
+	CPU                          *float64
 }
 
 // A creation stamp is meaningful only within one source. A source change

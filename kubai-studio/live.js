@@ -28,6 +28,11 @@ function switchResource(next){
   if(index===next)return
   const direction=next>index?1:-1
   index=next
+  if(rank!=='watch' && rank!=='quality'){
+    if(index===2)rank='memory'
+    else if(rank==='memory')rank='cpu'
+  }
+  resetSort()
   unpin()
   cancelPreview()
   render()
@@ -123,22 +128,162 @@ function plot(values,max,color,large=false){
   })
   return `<path d="${fill}" fill="${color}" opacity=".12"/><path d="${line}" fill="none" stroke="${color}" stroke-width="${large?2:1.5}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`
 }
+function detailMetric(){
+  return ['GPUProcess','Download','Upload'].includes(valueField)?valueField:''
+}
+function detailNotice(s,root){
+  if(!detailMetric())return false
+  const gpu=valueField==='GPUProcess'
+  const state=gpu?s.Resources?.GPUState:s.Resources?.NetworkState
+  if(state==='ready')return false
+  const historical=paused||hover!==null
+  const [title,help]=({
+    denied:['需要网络采集权限','退出 Mimo，再以管理员身份运行。整机流量仍可查看。'],
+    unavailable:[gpu?'GPU 引擎不可用':'网络事件不可用',''],
+    gap:['本次采样不完整',''],
+    warming:['正在采集进程数据…','']
+  })[state]||[historical?'此时未采集进程数据':'正在采集进程数据…','']
+  $('#rank-count').textContent='—'
+  if(root.dataset.empty!==title||!root.querySelector('.list-empty')){
+    root.dataset.empty=title
+    emptyList(root,tr(title),help?tr(help):'',tr('返回实时'),historical&&!state?resume:null)
+  }
+  return true
+}
 function ranking(s){
   if(rank==='watch')return watched.map(t=>({...t,...s.Watch?.[watchKey(t)]}))
+  if(extraMetrics[valueField])return s.Resources?.[valueField+'Top']
   if(rank==='cpu' && s.Resources?.ProcessTop)return s.Resources.ProcessTop
   if(rank==='thread')return s.Resources?.ThreadTop
   if(rank==='memory')return s.Resources?.MemoryTop
   return s.RankingValid?s.Top:null
 }
+const filterBar=$('#rank-filter'),filterInput=$('#rank-filter input')
+const fold=$('#filter-fold'),sortMenu=$('#sort-menu'),sortField=$('#sort-field')
+const extraMetrics={ThreadCount:tr('线程数')}
+if(window.hostOS==='windows'){
+  extraMetrics.GPUProcess='GPU'
+  extraMetrics.Download=tr('网络下载')
+  extraMetrics.Upload=tr('网络上传')
+  extraMetrics.IORead=tr('I/O 读取')
+  extraMetrics.IOWrite=tr('I/O 写入')
+}
+const fieldLabels={CPU:'CPU',Bytes:tr('内存'),...extraMetrics,Name:tr('名称'),PID:'PID',TID:'TID',Count:tr('进程数')}
+const collator=new Intl.Collator(document.documentElement.lang,{numeric:true,sensitivity:'base'})
+let activeOnly=false,ascending=false,valueField='CPU',orderBy='CPU'
+const memoryRows=()=>valueField==='Bytes'
+function resetSort(){
+  valueField=rank==='memory'||(rank==='watch'&&index===2)?'Bytes':'CPU'
+  if(window.hostOS==='windows'&&(rank==='cpu'||rank==='watch')){
+    valueField=({1:'GPUProcess',5:'Download',6:'Upload'})[index]||valueField
+  }
+  orderBy=valueField
+  ascending=false
+}
+function selectField(key){
+  if(key==='Name'||key==='PID'||key==='TID'||key==='Count'){
+    orderBy=key
+  }else{
+    valueField=orderBy=key
+    if(rank!=='watch'&&rank!=='thread')rank=key==='Bytes'?'memory':'cpu'
+  }
+  ascending=['Name','PID','TID'].includes(key)
+  sortMenu.hidePopover()
+  render()
+  sortField.focus()
+}
+function buildSortMenu(){
+  const fields=rank==='thread'?['CPU']:['CPU','Bytes',...Object.keys(extraMetrics)]
+  const identifiers=['Name','PID']
+  if(rank==='thread'||rank==='watch')identifiers.push('TID')
+  if(rank==='watch')identifiers.push('Count')
+  sortMenu.replaceChildren()
+  for(const [label,keys] of [[tr('指标'),fields],[tr('当前列表'),identifiers]]){
+    const group=element('div','sort-group')
+    group.append(element('small','',label))
+    for(const key of keys){
+      const b=element('button','',fieldLabels[key])
+      b.dataset.field=key
+      b.setAttribute('aria-pressed',key===orderBy)
+      b.onclick=()=>selectField(key)
+      group.append(b)
+    }
+    sortMenu.append(group)
+  }
+}
+sortMenu.onbeforetoggle=e=>{
+  if(e.newState!=='open')return
+  buildSortMenu()
+  const r=sortField.getBoundingClientRect()
+  const up=r.top>innerHeight-r.bottom
+  sortMenu.style.left=Math.max(8,Math.min(innerWidth-192,r.right-180))+'px'
+  sortMenu.style.top=up?'auto':r.bottom+6+'px'
+  sortMenu.style.bottom=up?innerHeight-r.top+6+'px':'auto'
+  sortMenu.style.maxHeight=Math.max(90,(up?r.top:innerHeight-r.bottom)-16)+'px'
+  sortMenu.style.transformOrigin=up?'bottom right':'top right'
+}
+window.addEventListener('resize',()=>sortMenu.hidePopover())
+function sortValue(row){
+  if(orderBy===valueField)return rowValue(row)
+  if(orderBy==='Count')return row.PID?null:row.Count
+  return row[orderBy]||null
+}
+function compareRows(a,b){
+  const x=sortValue(a),y=sortValue(b)
+  if(x==null||y==null)return Number(y!=null)-Number(x!=null)
+  const diff=orderBy==='Name'?collator.compare(x,y):x-y
+  return (ascending?diff:-diff)||a.PID-b.PID||a.TID-b.TID
+}
+function resetFilter(){
+  filterInput.value=''
+  activeOnly=false
+  $('#active-only').setAttribute('aria-pressed','false')
+  fold.inert=true
+  $('#filter-toggle').setAttribute('aria-expanded','false')
+}
+function refreshRows(){
+  if(visible.length)showRows(visible[chosen])
+}
+function closeFilter(){
+  resetFilter()
+  refreshRows()
+  $('#filter-toggle').focus()
+}
+$('#filter-toggle').onclick=()=>{
+  if(!fold.inert)return closeFilter()
+  fold.inert=false
+  $('#filter-toggle').setAttribute('aria-expanded','true')
+  filterInput.focus({preventScroll:true})
+}
+$('#filter-close').onclick=closeFilter
+filterInput.oninput=refreshRows
+filterInput.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeFilter()}}
+$('#active-only').onclick=()=>{
+  activeOnly=!activeOnly
+  $('#active-only').setAttribute('aria-pressed',activeOnly)
+  refreshRows()
+}
+$('#rank-sort').onclick=()=>{ascending=!ascending;refreshRows()}
 function rowValue(row){
   if(!row)return null
+  if(extraMetrics[valueField])return rank==='watch'?row[valueField]:row.Value
+  if(memoryRows())return valid(row.Bytes)?row.Bytes/2**20:null
   if(rank==='thread'||rank==='watch'||typeof row.CPU==='number')return row.CPU
-  if(rank==='memory')return row.Bytes/2**20
   return percent(row.CPU)
 }
 function showRows(s){
   const root=$('#rows')
-  const changed=root.dataset.rank!==rank
+  const metric=fieldLabels[valueField]
+  $('#rank-tools').hidden=rank==='quality'
+  const label=fieldLabels[orderBy]
+  sortField.querySelector('span').textContent=orderBy===valueField?label:metric+' · '+label
+  sortField.setAttribute('aria-label',tr('排序依据')+' · '+label)
+  sortField.title=valueField==='GPUProcess'?tr('各显卡中最忙的进程引擎'):detailMetric()?tr('按进程统计 TCP 和 UDP，包含本机通信'):tr('排序依据')
+  $('#rank-sort').classList.toggle('ascending',ascending)
+  $('#rank-sort').title=label+' · '+tr(ascending?'从低到高':'从高到低')
+  $('#rank-sort').setAttribute('aria-label',$('#rank-sort').title)
+  const changed=root.dataset.rank!==rank||root.dataset.metric!==metric
+  root.dataset.metric=metric
   if(changed||rank==='quality'){root.replaceChildren();root.scrollTop=0}
   if(changed)root.dataset.rank=rank
   root.classList.toggle('quality',rank==='quality')
@@ -160,13 +305,26 @@ function showRows(s){
     }
     return
   }
-  const rows=ranking(s)
-  if(!rows?.length){
-    root.textContent=rows?tr('当前没有上榜记录'):tr('本次采样不可用')
+  if(detailNotice(s,root))return
+  const source=ranking(s)??(detailMetric()?[]:null)
+  const q=filterInput.value.trim().toLowerCase()
+  const rows=(source||[]).filter(r=>{
+    if(activeOnly&&!(rowValue(r)>0))return false
+    return !q||[r.Name,r.PID||'',r.TID||'',r.PID?'PID '+r.PID:'',r.TID?'TID '+r.TID:''].some(v=>String(v??'').toLowerCase().includes(q))
+  }).sort(compareRows)
+  $('#rank-count').textContent=rows.length+' / '+(source?.length??0)
+  if(!rows.length){
+    if(!root.querySelector('.list-empty')||root.dataset.empty!==String(!!source?.length)){
+      root.dataset.empty=String(!!source?.length)
+      if(source?.length)emptyList(root,tr('没有匹配项'),'',tr('清除筛选'),closeFilter)
+      else emptyList(root,tr(source?'当前没有上榜记录':'本次采样不可用'))
+    }
     return
   }
-  const maximum=Math.max(.001,...rows.map(rowValue).filter(valid))
-  const motion=!changed && !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  if(root.querySelector('.list-empty'))root.replaceChildren()
+  const systemScale=rank==='watch'&&(!extraMetrics[valueField]||valueField==='GPUProcess')
+  const maximum=systemScale?(memoryRows()?s.Resources?.MemoryTotal/2**20:100):Math.max(.001,...source.map(rowValue).filter(valid))
+  const motion=hover===null && !changed && !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches
   const prior=new Map([...root.children].map(node=>[node.dataset.key,{node,y:node.offsetTop}]))
   if(!prior.size)root.replaceChildren()
   const next=rows.map((row,i)=>{
@@ -181,14 +339,19 @@ function showRows(s){
       item.style.setProperty('--key',colors[seed%colors.length])
       item.innerHTML='<div class="name"><u></u><span></span></div><small></small><div class="rank-meter"><div></div></div><strong></strong>'
       item.querySelector('.name span').textContent=row.Name||'PID '+row.PID
-      item.querySelector('.rank-meter').title=tr('相对于当前榜首')
+      item.querySelector('.rank-meter').title=tr(systemScale?'占系统总量':'相对于当前榜首')
     }
     const detail=row.PID?'PID '+row.PID+(row.TID?' · TID '+row.TID:''):tr('应用')+(row.Count?' · '+row.Count:'')
     item.querySelector('small').textContent=detail
     item.title=(row.Name||'')+' · '+detail+(row.PID?tr(' · 创建标识 ')+row.Created:'')
     const v=rowValue(row)
-    item.querySelector('.rank-meter div').style.transform='scaleX('+(valid(v)?v/maximum:0)+')'
-    item.querySelector('strong').textContent=!valid(v)?(row.Count===0?tr('已退出'):'—'):rank==='memory'?v.toFixed(1)+' MiB':v.toFixed(row.TID?3:2)+'%'
+    item.querySelector('.rank-meter div').style.transform='scaleX('+(valid(v)&&maximum?Math.min(1,v/maximum):0)+')'
+    const result=item.querySelector('strong')
+    if(!valid(v))result.textContent=row.Count===0?tr('已退出'):memoryRows()&&row.TID?tr('进程共享'):'—'
+    else if(memoryRows())result.textContent=v.toFixed(1)+' MiB'
+    else if(valueField==='ThreadCount')result.textContent=v.toLocaleString()
+    else if(['IORead','IOWrite','Download','Upload'].includes(valueField))result.textContent=parts(v,3).join(' ')
+    else result.textContent=v.toFixed(row.TID?3:2)+'%'
     return {item,y:old?.y}
   })
   for(const {node} of prior.values())node.remove()
@@ -276,6 +439,8 @@ function render(){
   document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.range===span))
   document.querySelectorAll('[data-rank]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rank===rank))
   readout()
+  clearTimeout(previewTimer)
+  previewed=false
   showRows(visible[chosen])
 }
 function lock(at){
@@ -293,8 +458,9 @@ function locate(e){
   const rect=wave.getBoundingClientRect()
   return Math.max(0,Math.min(visible.length-1,Math.round((visible.length-1)*(e.clientX-rect.left)/rect.width)))
 }
-let pendingMove=0
+let pendingMove=0,previewTimer=0,previewed=false
 function cancelPreview(){
+  clearTimeout(previewTimer)
   cancelAnimationFrame(pendingMove)
   pendingMove=0
   hover=null
@@ -314,7 +480,7 @@ wave.onpointerup=e=>{
   lock(locate(e))
 }
 wave.onlostpointercapture=()=>{
-  if(drag){drag=false;cancelPreview();readout()}
+  if(drag){drag=false;cancelPreview();readout();previewed=false;refreshRows()}
 }
 wave.onpointermove=e=>{
   if(!visible.length)return
@@ -324,9 +490,18 @@ wave.onpointermove=e=>{
   if(!pendingMove)pendingMove=requestAnimationFrame(()=>{
     pendingMove=0
     readout()
+    clearTimeout(previewTimer)
+    // Do not reorder the table on every pointer event.
+    previewTimer=setTimeout(()=>{
+      if(hover!==null&&!drag){previewed=true;showRows(visible[hover])}
+    },140)
   })
 }
-wave.onpointerleave=()=>{if(!drag){cancelPreview();readout()}}
+wave.onpointerleave=()=>{if(!drag){
+  cancelPreview()
+  readout()
+  if(previewed){previewed=false;refreshRows()}
+}}
 wave.onkeydown=e=>{
   if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
     e.preventDefault()
@@ -337,7 +512,7 @@ $('#play').onclick=()=>paused?resume():lock(chosen)
 $('#back').onclick=()=>lock(chosen-1)
 $('#forward').onclick=()=>lock(chosen+1)
 faceButtons.forEach(b=>b.onclick=()=>{setFace(b.dataset.face);readout()})
-document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>{rank=b.dataset.rank;render()})
+document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>{rank=b.dataset.rank;resetSort();if(rank==='quality')resetFilter();render()})
 document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
   const seq=visible[chosen]?.Sequence
   span=+b.dataset.range
@@ -354,7 +529,7 @@ $('#export').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 document.onkeydown=e=>{
-  if(e.key!=='Escape'||$('dialog').open)return
+  if(e.key!=='Escape'||sortMenu.matches(':popover-open')||document.querySelector('dialog[open]'))return
   if($('#summary .pinned'))unpin()
   else resume()
 }
@@ -375,16 +550,16 @@ function finishBoot(){
 }
 const bootTimeout=setTimeout(finishBoot,4000)
 async function poll(){
-  if(busy||paused||document.hidden||hover!==null||$('dialog').open)return
+  if(busy||paused||document.hidden||hover!==null||threadDialog.open)return
   busy=true
   try{
     const after=frames.at(-1)?.Sequence??0
     const targets=watched
-    const res=await fetch('/api/samples?after='+after,{signal:AbortSignal.timeout(4000),
+    const res=await fetch('/api/samples?after='+after+'&detail='+detailMetric(),{signal:AbortSignal.timeout(4000),
       ...(targets.length?{method:'POST',body:JSON.stringify(targets)}:{})})
     if(!res.ok)throw Error()
     const {Started,Status:status,Samples:batch,Watch}=await res.json()
-    if(paused||hover!==null||$('dialog').open)return
+    if(paused||hover!==null||threadDialog.open)return
     if(!status.Running)throw Error()
     if(session && (session!==Started||status.Sequence<after)){
       frames=[]

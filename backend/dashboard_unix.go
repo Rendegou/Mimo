@@ -56,9 +56,13 @@ func StartDashboard(parent context.Context) (*Dashboard, error) {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		var prev counters
+		var origin time.Time
 		for seq := uint64(0); ; seq++ {
 			now, frame, snap := capture(prev, seq)
-			if seq > 0 {
+			if seq == 0 {
+				origin = now.at
+			} else {
+				frame.ElapsedNS = int64(now.at.Sub(origin))
 				d.mu.Lock()
 				if len(d.frames) == m.HistorySize {
 					d.frames = slices.Delete(d.frames, 0, 1)
@@ -109,6 +113,21 @@ func (d *Dashboard) Watch(targets []m.WatchTarget, captured int64) []m.WatchValu
 				measured = true
 			}
 		}
+		addProcess := func(pid uint32) {
+			add(s.ProcessDelta[pid])
+			if n, ok := s.ProcessThreads[pid]; ok {
+				if out[i].ThreadCount == nil {
+					out[i].ThreadCount = new(uint32)
+				}
+				*out[i].ThreadCount += n
+			}
+			if bytes, ok := s.ProcessBytes[pid]; ok {
+				if out[i].Bytes == nil {
+					out[i].Bytes = new(uint64)
+				}
+				*out[i].Bytes += bytes
+			}
+		}
 		if t.TID != 0 {
 			for _, v := range s.Rows {
 				if v.PID == t.PID && v.TID == t.TID && v.Created == t.Created {
@@ -118,12 +137,12 @@ func (d *Dashboard) Watch(targets []m.WatchTarget, captured int64) []m.WatchValu
 			}
 		} else if t.PID != 0 {
 			if s.ProcessIDs[t.PID] == strconv.FormatUint(t.Created, 10) {
-				add(s.ProcessDelta[t.PID])
+				addProcess(t.PID)
 			}
 		} else {
 			for pid, name := range s.Names {
 				if strings.EqualFold(name, t.Name) {
-					add(s.ProcessDelta[pid])
+					addProcess(pid)
 				}
 			}
 		}
@@ -145,7 +164,7 @@ func rate(a, b uint64, secs float64, ok bool) *float64 {
 func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapshot) {
 	now := counters{at: time.Now()}
 	elapsed := now.at.Sub(prev.at)
-	sm := Sample{Sequence: seq, UnixMS: now.at.UnixMilli(), ElapsedNS: int64(elapsed), IntervalNS: int64(time.Second), Source: runtime.GOOS, Gap: elapsed >= 2*time.Second, Top: []Process{}}
+	sm := Sample{Sequence: seq, UnixMS: now.at.UnixMilli(), IntervalNS: int64(elapsed), Source: runtime.GOOS, Gap: elapsed >= 2*time.Second, Top: []Process{}}
 	r := &m.ResourceSample{CapturedMS: sm.UnixMS}
 	if times, err := cpu.Times(false); err == nil && len(times) > 0 {
 		t := times[0]
@@ -184,7 +203,7 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 	r.SendBPS = rate(prev.tx, now.tx, secs, now.netOK && prev.netOK)
 	rows := tasks()
 	now.ticks = make(map[key]uint64, len(rows))
-	snap := m.ThreadSnapshot{Total: total, CapturedMS: sm.UnixMS, Names: map[uint32]string{}, ProcessIDs: map[uint32]string{}, ProcessDelta: map[uint32]int64{}, Rows: make([]m.ThreadDetail, 0, len(rows))}
+	snap := m.ThreadSnapshot{Total: total, CapturedMS: sm.UnixMS, Names: map[uint32]string{}, ProcessIDs: map[uint32]string{}, ProcessThreads: map[uint32]uint32{}, ProcessBytes: map[uint32]uint64{}, ProcessDelta: map[uint32]int64{}, Rows: make([]m.ThreadDetail, 0, len(rows))}
 	var used uint64
 	for _, p := range rows {
 		id := key{p.pid, p.tid, p.created}
@@ -196,12 +215,14 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 		}
 		if p.tid != 0 {
 			sm.Threads++
+			snap.ProcessThreads[p.pid]++
 			snap.Rows = append(snap.Rows, m.ThreadDetail{PID: p.pid, TID: p.tid, Created: p.created, Delta: delta})
 		} else {
 			sm.Processes++
 			snap.Names[p.pid] = p.name
 			snap.ProcessIDs[p.pid] = strconv.FormatUint(p.created, 10)
 			snap.ProcessDelta[p.pid] = delta
+			snap.ProcessBytes[p.pid] = p.rss
 			if !found {
 				sm.New++
 			} else if delta < 0 {
@@ -221,6 +242,17 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 			}
 		}
 	}
+	for pid, count := range snap.ProcessThreads {
+		created, _ := strconv.ParseUint(snap.ProcessIDs[pid], 10, 64)
+		r.ThreadCountTop = append(r.ThreadCountTop, m.ProcessMetric{PID: pid, Created: created, Name: snap.Names[pid], Value: float64(count)})
+	}
+	slices.SortFunc(r.ThreadCountTop, func(a, b m.ProcessMetric) int {
+		if a.Value == b.Value {
+			return cmp.Compare(a.PID, b.PID)
+		}
+		return cmp.Compare(b.Value, a.Value)
+	})
+	r.ThreadCountTop = slices.Clone(r.ThreadCountTop[:min(m.DashboardLimit, len(r.ThreadCountTop))])
 	sm.ProcessesUnavailable = sm.Processes == 0
 	sm.RankingValid = sm.Compared > 0
 	slices.SortFunc(r.MemoryTop, func(a, b m.WorkingSet) int { return cmp.Compare(b.Bytes, a.Bytes) })
@@ -244,3 +276,6 @@ func capture(prev counters, seq uint64) (counters, ResourceFrame, m.ThreadSnapsh
 	sm.CaptureUS = uint32(r.CaptureUS)
 	return now, ResourceFrame{sm, r}, snap
 }
+
+// Process GPU and network counters are currently Windows-specific.
+func (*Dashboard) RequestDetail(string) {}
