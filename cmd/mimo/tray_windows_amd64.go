@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -18,6 +19,7 @@ var (
 	shell       = syscall.NewLazyDLL("shell32.dll")
 	gdi         = syscall.NewLazyDLL("gdi32.dll")
 	kernel      = syscall.NewLazyDLL("kernel32.dll")
+	dwmapi      = syscall.NewLazyDLL("dwmapi.dll")
 	notifyIcon  = shell.NewProc("Shell_NotifyIconW")
 	setTimer    = user.NewProc("SetTimer")
 	killTimer   = user.NewProc("KillTimer")
@@ -25,11 +27,13 @@ var (
 	foreground  = user.NewProc("SetForegroundWindow")
 	postMessage = user.NewProc("PostMessageW")
 	updateLayer = user.NewProc("UpdateLayeredWindow")
+	dwmFlush    = dwmapi.NewProc("DwmFlush")
 )
 
 const (
 	trayEvent = 0x8001
 	trayStop  = 0x8002
+	trayFrame = 0x8003
 	cardW     = 352
 	cardH     = 344
 )
@@ -60,18 +64,21 @@ type notification struct {
 	Balloon            uintptr
 }
 type trayPanel struct {
-	dashboard              *backend.Dashboard
-	open                   func()
-	icon                   notification
-	taskbarCreated         uintptr
-	shown                  bool
-	scale                  float64
-	x, y                   int
-	position, from, target float64
-	start                  time.Time
-	wheel                  int
-	cards                  []statusCard
-	hot                    int
+	dashboard                  *backend.Dashboard
+	open                       func()
+	icon                       notification
+	taskbarCreated             uintptr
+	shown                      bool
+	scale                      float64
+	x, y                       int
+	position, velocity, target float64
+	lastTick                   time.Time
+	animating, framePending    atomic.Bool
+	animDone                   chan struct{}
+	surface                    traySurface
+	wheel                      int
+	cards                      []statusCard
+	hot                        int
 }
 
 func wide(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
@@ -216,17 +223,18 @@ func (t *trayPanel) windowProc(h, msg, w, l uintptr) uintptr {
 		}
 		if w == 1 {
 			t.refresh()
-		} else {
-			f := min(1, float64(time.Since(t.start))/float64(280*time.Millisecond))
-			t.position = t.from + (t.target-t.from)*(1-math.Pow(1-f, 3))
-			if f >= 1 {
-				killTimer.Call(h, 2)
-				t.position = t.target
-			}
+			t.render()
 		}
+	case trayFrame:
+		t.framePending.Store(false)
+		if !t.shown || !t.animating.Load() {
+			return 0
+		}
+		t.stepAnimation(time.Now())
 		t.render()
 	case trayStop:
 		t.hide()
+		t.surface.release()
 		notifyIcon.Call(2, uintptr(unsafe.Pointer(&t.icon)))
 		user.NewProc("DestroyWindow").Call(h)
 	case 2:
@@ -265,6 +273,7 @@ func (t *trayPanel) show() {
 	width, height := t.px(cardW), t.px(cardH)
 	t.refresh()
 	t.position = t.target
+	t.velocity = 0
 	t.hot = -1
 	t.shown = true
 	gap := t.px(12)
@@ -280,21 +289,75 @@ func (t *trayPanel) hide() {
 		return
 	}
 	t.shown = false
+	t.stopAnim()
 	h := t.icon.Window
 	killTimer.Call(h, 1)
-	killTimer.Call(h, 2)
 	showWindow.Call(h, 0)
+	t.surface.release()
 	t.cards = nil
 	t.wheel = 0
+}
+func (t *trayPanel) startAnim() {
+	if !t.animating.CompareAndSwap(false, true) {
+		return
+	}
+	t.lastTick = time.Now()
+	done := make(chan struct{})
+	t.animDone = done
+	h := t.icon.Window
+	go func() {
+		defer close(done)
+		for t.animating.Load() {
+			if hr, _, _ := dwmFlush.Call(); hr != 0 {
+				time.Sleep(8 * time.Millisecond)
+			}
+			if !t.animating.Load() {
+				return
+			}
+			if t.framePending.CompareAndSwap(false, true) {
+				postMessage.Call(h, trayFrame, 0, 0)
+			}
+		}
+	}()
+}
+func (t *trayPanel) stopAnim() {
+	t.animating.Store(false)
+	t.framePending.Store(false)
+	if t.animDone != nil {
+		<-t.animDone
+		t.animDone = nil
+	}
+}
+func (t *trayPanel) stepAnimation(now time.Time) {
+	dt := now.Sub(t.lastTick).Seconds()
+	t.lastTick = now
+	if dt <= 0 {
+		return
+	}
+	dt = min(dt, 0.05)
+	// Critically damped spring (exact analytical step): inherits velocity smoothly on rapid scroll.
+	const omega = 20.0
+	diff := t.position - t.target
+	exp := math.Exp(-omega * dt)
+	c2 := t.velocity + omega*diff
+	t.position = t.target + (diff+c2*dt)*exp
+	t.velocity = (t.velocity - omega*c2*dt) * exp
+	if math.Abs(t.position-t.target) < 0.002 && math.Abs(t.velocity) < 0.025 {
+		t.position = t.target
+		t.velocity = 0
+		t.animating.Store(false)
+	}
 }
 func (t *trayPanel) move(delta int) {
 	if !t.shown || len(t.cards) == 0 {
 		return
 	}
-	t.from = t.position
 	t.target += float64(delta)
-	t.start = time.Now()
-	setTimer.Call(t.icon.Window, 2, 15, 0)
+	t.startAnim()
+	if !t.framePending.Load() {
+		t.stepAnimation(time.Now())
+		t.render()
+	}
 }
 func (t *trayPanel) openClient() {
 	t.hide()

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,8 +24,10 @@ import (
 )
 
 var version = "dev" // set by the tag build
-const latestRelease = "https://api.github.com/repos/Rendegou/Mimo/releases/latest"
+const releasePage = "https://github.com/Rendegou/Mimo/releases"
+const latestRelease = releasePage + "/latest"
 const maxPackage = 128 << 20
+const maxChecksumFile = 64 << 10
 
 var stableTag = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 var integrityError = errors.New("invalid update package")
@@ -52,7 +55,9 @@ func newer(tag, current string) bool {
 }
 
 func releaseClient() *http.Client {
-	return &http.Client{Timeout: 3 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = releaseProxy()
+	return &http.Client{Transport: transport, Timeout: 3 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 4 || req.URL.Scheme != "https" {
 			return integrityError
 		}
@@ -90,63 +95,114 @@ func (u *windowsUpdate) discard() {
 		u.staged = ""
 	}
 }
-func (u *windowsUpdate) request(ctx context.Context, url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+func releaseRequest(ctx context.Context, client *http.Client, method, target string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mimo/"+version)
-	return u.client.Do(req)
+	return client.Do(req)
 }
 
-func (u *windowsUpdate) check(ctx context.Context) (string, error) {
-	resp, err := u.request(ctx, latestRelease)
+func (u *windowsUpdate) latestTag(ctx context.Context) (string, error) {
+	client := *u.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := releaseRequest(ctx, &client, http.MethodGet, latestRelease)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {
-		return "empty", nil
+		return "", nil
 	}
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusFound {
 		return "", fmt.Errorf("release status %d", resp.StatusCode)
 	}
-	var rel struct {
-		Tag               string `json:"tag_name"`
-		Draft, Prerelease bool
-		Assets            []struct {
-			Name, Digest string
-			Size         int64
-		}
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rel); err != nil {
-		return "", err
-	}
-	if rel.Draft || rel.Prerelease || !stableTag.MatchString(rel.Tag) {
+	base, _ := url.Parse(latestRelease)
+	location, err := base.Parse(resp.Header.Get("Location"))
+	if err != nil || location.Scheme != "https" || location.Host != "github.com" ||
+		location.User != nil || location.RawQuery != "" || location.Fragment != "" {
 		return "", integrityError
 	}
-	if !newer(rel.Tag, version) {
+	if location.EscapedPath() == "/Rendegou/Mimo/releases" {
+		return "", nil
+	}
+	tag, ok := strings.CutPrefix(location.EscapedPath(), "/Rendegou/Mimo/releases/tag/")
+	if !ok || !stableTag.MatchString(tag) {
+		return "", integrityError
+	}
+	return tag, nil
+}
+
+func (u *windowsUpdate) check(ctx context.Context) (string, error) {
+	tag, err := u.latestTag(ctx)
+	if err != nil {
+		return "", err
+	}
+	if tag == "" {
+		return "empty", nil
+	}
+	if !newer(tag, version) {
 		return "latest", nil
 	}
-	for _, asset := range rel.Assets {
-		if asset.Name != "Mimo.exe" {
+	base := releasePage + "/download/" + tag + "/"
+	digest, err := u.releaseChecksum(ctx, base+"SHA256SUMS.txt")
+	if err != nil {
+		return "", err
+	}
+	resp, err := releaseRequest(ctx, u.client, http.MethodHead, base+"Mimo.exe")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("asset metadata status %d", resp.StatusCode)
+	}
+	if resp.ContentLength <= 0 || resp.ContentLength > maxPackage {
+		return "", integrityError
+	}
+	u.pkg = updatePackage{tag, resp.ContentLength, digest}
+	return "available", nil
+}
+
+func (u *windowsUpdate) releaseChecksum(ctx context.Context, target string) (string, error) {
+	resp, err := releaseRequest(ctx, u.client, http.MethodGet, target)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("checksum status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxChecksumFile+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > maxChecksumFile {
+		return "", integrityError
+	}
+	digest := ""
+	for _, line := range strings.Split(string(body), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.TrimPrefix(fields[1], "*") != "Mimo.exe" {
 			continue
 		}
-		hash, ok := strings.CutPrefix(asset.Digest, "sha256:")
-		raw, err := hex.DecodeString(hash)
-		if !ok || err != nil || len(raw) != sha256.Size || asset.Size <= 0 || asset.Size > maxPackage {
+		raw, err := hex.DecodeString(fields[0])
+		if err != nil || len(raw) != sha256.Size || len(fields) != 2 || digest != "" {
 			return "", integrityError
 		}
-		u.pkg = updatePackage{rel.Tag, asset.Size, hash}
-		return "available", nil
+		digest = hex.EncodeToString(raw)
 	}
-	return "", integrityError
+	if digest == "" {
+		return "", integrityError
+	}
+	return digest, nil
 }
 
 // Both the repository and the asset name are fixed. Never accept a path,
 // executable URL or checksum from the WebView.
 func (u *windowsUpdate) download(ctx context.Context, exe string) error {
-	resp, err := u.request(ctx, "https://github.com/Rendegou/Mimo/releases/download/"+u.pkg.Tag+"/Mimo.exe")
+	resp, err := releaseRequest(ctx, u.client, http.MethodGet, releasePage+"/download/"+u.pkg.Tag+"/Mimo.exe")
 	if err != nil {
 		return err
 	}

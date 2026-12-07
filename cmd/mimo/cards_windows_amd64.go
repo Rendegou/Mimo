@@ -202,47 +202,123 @@ func distToSegment(px, py, ax, ay, bx, by float64) float64 {
 	return math.Hypot(px-(ax+t*vx), py-(ay+t*vy))
 }
 
+type textRun struct {
+	x, y, w, h, size int
+	color            uintptr
+	s                string
+	right            bool
+}
+
+type traySurface struct {
+	dc, bitmap, old uintptr
+	w, h            int
+	scale           float64
+	pix             []byte
+	alphaBuf        []byte
+	rowFill         []byte
+	fonts           map[int]uintptr
+	runs            []textRun
+	textRects       []rect
+}
+
+func (s *traySurface) ensure(w, h int, scale float64) bool {
+	if w < 1 || h < 1 {
+		return false
+	}
+	if s.dc != 0 && s.w == w && s.h == h && s.scale == scale {
+		return true
+	}
+	s.release()
+	dc, _, _ := createDC.Call(0)
+	if dc == 0 {
+		return false
+	}
+	info := [10]int32{40, int32(w), -int32(h), 32<<16 | 1}
+	var pixels *byte
+	bmp, _, _ := createDIB.Call(dc, uintptr(unsafe.Pointer(&info)), 0, uintptr(unsafe.Pointer(&pixels)), 0, 0)
+	if bmp == 0 || pixels == nil {
+		deleteDC.Call(dc)
+		return false
+	}
+	old, _, _ := selectObject.Call(dc, bmp)
+	setBkMode.Call(dc, 1)
+	s.dc, s.bitmap, s.old = dc, bmp, old
+	s.w, s.h, s.scale = w, h, scale
+	s.pix = unsafe.Slice(pixels, w*h*4)
+	s.alphaBuf = make([]byte, w*h)
+	s.rowFill = make([]byte, w*4)
+	s.fonts = make(map[int]uintptr, 8)
+	return true
+}
+
+func (s *traySurface) release() {
+	for _, font := range s.fonts {
+		deleteObject.Call(font)
+	}
+	s.fonts = nil
+	if s.dc != 0 {
+		selectObject.Call(s.dc, s.old)
+		deleteObject.Call(s.bitmap)
+		deleteDC.Call(s.dc)
+	}
+	s.dc, s.bitmap, s.old = 0, 0, 0
+	s.w, s.h, s.scale = 0, 0, 0
+	s.pix, s.alphaBuf, s.rowFill = nil, nil, nil
+	s.runs, s.textRects = nil, nil
+}
+
 type canvas struct {
 	*trayPanel
-	dc    uintptr
-	w, h  int
-	pix   []byte
-	fonts map[int]uintptr
+	s *traySurface
 }
 
 func (c canvas) u(n int) uintptr { return uintptr(c.px(n)) }
 
 func (c canvas) blend(x, y int, r, g, b byte, alpha float64) {
-	if x < 0 || y < 0 || x >= c.w || y >= c.h || alpha <= 0 {
+	s := c.s
+	if x < 0 || y < 0 || x >= s.w || y >= s.h || alpha <= 0 {
 		return
 	}
-	off := (y*c.w + x) * 4
+	off := (y*s.w + x) * 4
 	if alpha >= 1 {
-		c.pix[off] = b
-		c.pix[off+1] = g
-		c.pix[off+2] = r
-		c.pix[off+3] = 255
+		s.pix[off] = b
+		s.pix[off+1] = g
+		s.pix[off+2] = r
+		s.pix[off+3] = 255
 		return
 	}
 	sa := alpha
 	inv := 1 - sa
-	da := float64(c.pix[off+3]) / 255
+	da := float64(s.pix[off+3]) / 255
 	outA := sa + da*inv
 	if outA <= 0 {
 		return
 	}
 	// Pre-multiplied BGRA compositing (source-over).
-	c.pix[off] = byte(min(255, math.Round(float64(b)*sa+float64(c.pix[off])*inv)))
-	c.pix[off+1] = byte(min(255, math.Round(float64(g)*sa+float64(c.pix[off+1])*inv)))
-	c.pix[off+2] = byte(min(255, math.Round(float64(r)*sa+float64(c.pix[off+2])*inv)))
-	c.pix[off+3] = byte(min(255, math.Round(outA*255)))
+	s.pix[off] = byte(min(255, math.Round(float64(b)*sa+float64(s.pix[off])*inv)))
+	s.pix[off+1] = byte(min(255, math.Round(float64(g)*sa+float64(s.pix[off+1])*inv)))
+	s.pix[off+2] = byte(min(255, math.Round(float64(r)*sa+float64(s.pix[off+2])*inv)))
+	s.pix[off+3] = byte(min(255, math.Round(outA*255)))
+}
+
+func fillRowPattern(dst []byte, n int, r, g, b byte) []byte {
+	if n <= 0 {
+		return nil
+	}
+	bytes := n * 4
+	dst[0], dst[1], dst[2], dst[3] = b, g, r, 255
+	for filled := 4; filled < bytes; filled *= 2 {
+		copy(dst[filled:min(bytes, filled*2)], dst[:filled])
+	}
+	return dst[:bytes]
 }
 
 func (c canvas) box(x, y, w, h, r int, bg, edge uintptr) {
+	s := c.s
 	fx, fy := float64(c.px(x)), float64(c.px(y))
 	right, bottom := fx+float64(c.px(w)), fy+float64(c.px(h))
 	fx, fy = max(0.5, fx), max(0.5, fy)
-	right, bottom = min(float64(c.w)-0.5, right), min(float64(c.h)-0.5, bottom)
+	right, bottom = min(float64(s.w)-0.5, right), min(float64(s.h)-0.5, bottom)
 	fw, fh := right-fx, bottom-fy
 	if fw <= 0 || fh <= 0 {
 		return
@@ -254,41 +330,68 @@ func (c canvas) box(x, y, w, h, r int, bg, edge uintptr) {
 	br, bgg, bb := unpackRGB(bg)
 	er, eg, eb := unpackRGB(edge)
 	x0, y0 := max(0, int(math.Floor(fx))-1), max(0, int(math.Floor(fy))-1)
-	x1, y1 := min(c.w, int(math.Ceil(fx+fw))+1), min(c.h, int(math.Ceil(fy+fh))+1)
+	x1, y1 := min(s.w, int(math.Ceil(right))+1), min(s.h, int(math.Ceil(bottom))+1)
+
+	// Interior axis-aligned band where pixels are strictly inside both rounded corners and border.
+	inset := max(fr, bw) + 1
+	coreY0 := max(y0, int(math.Ceil(fy+inset)))
+	coreY1 := min(y1, int(math.Floor(bottom-inset)))
+	coreX0 := max(x0, int(math.Ceil(fx+bw+1)))
+	coreX1 := min(x1, int(math.Floor(right-bw-1)))
+	var coreFill []byte
+	if coreX0 < coreX1 && coreY0 < coreY1 {
+		coreFill = fillRowPattern(s.rowFill, coreX1-coreX0, br, bgg, bb)
+	}
+
+	paintPixel := func(px, py int, dy float64) {
+		d := sdRoundedBox(float64(px)+0.5-cx, dy, hw, hh, fr)
+		outer := clamp01(0.5 - d)
+		if outer <= 0 {
+			return
+		}
+		inner := clamp01(0.5 - (d + bw))
+		if inner >= 1 && outer >= 1 {
+			off := (py*s.w + px) * 4
+			s.pix[off], s.pix[off+1], s.pix[off+2], s.pix[off+3] = bb, bgg, br, 255
+			return
+		}
+		if bg == edge {
+			c.blend(px, py, br, bgg, bb, outer)
+			return
+		}
+		t := inner / outer
+		rr := byte(math.Round(float64(er)*(1-t) + float64(br)*t))
+		gg := byte(math.Round(float64(eg)*(1-t) + float64(bgg)*t))
+		bl := byte(math.Round(float64(eb)*(1-t) + float64(bb)*t))
+		c.blend(px, py, rr, gg, bl, outer)
+	}
+
 	for py := y0; py < y1; py++ {
 		dy := float64(py) + 0.5 - cy
+		if coreFill != nil && py >= coreY0 && py < coreY1 {
+			for px := x0; px < coreX0; px++ {
+				paintPixel(px, py, dy)
+			}
+			copy(s.pix[(py*s.w+coreX0)*4:], coreFill)
+			for px := coreX1; px < x1; px++ {
+				paintPixel(px, py, dy)
+			}
+			continue
+		}
 		for px := x0; px < x1; px++ {
-			d := sdRoundedBox(float64(px)+0.5-cx, dy, hw, hh, fr)
-			outer := clamp01(0.5 - d)
-			if outer <= 0 {
-				continue
-			}
-			inner := clamp01(0.5 - (d + bw))
-			if inner >= 1 && outer >= 1 {
-				off := (py*c.w + px) * 4
-				c.pix[off], c.pix[off+1], c.pix[off+2], c.pix[off+3] = bb, bgg, br, 255
-				continue
-			}
-			if bg == edge {
-				c.blend(px, py, br, bgg, bb, outer)
-				continue
-			}
-			t := inner / outer
-			rr := byte(math.Round(float64(er)*(1-t) + float64(br)*t))
-			gg := byte(math.Round(float64(eg)*(1-t) + float64(bgg)*t))
-			bl := byte(math.Round(float64(eb)*(1-t) + float64(bb)*t))
-			c.blend(px, py, rr, gg, bl, outer)
+			paintPixel(px, py, dy)
 		}
 	}
 }
 
 func (c canvas) dot(x, y, d int, color uintptr) {
+	s := c.s
 	radius := float64(c.px(d)) / 2
 	cx := float64(c.px(x)) + radius
 	cy := float64(c.px(y)) + radius
 	r, g, b := unpackRGB(color)
 	x0, y0 := max(0, int(math.Floor(cx-radius))-1), max(0, int(math.Floor(cy-radius))-1)
-	x1, y1 := min(c.w, int(math.Ceil(cx+radius))+1), min(c.h, int(math.Ceil(cy+radius))+1)
+	x1, y1 := min(s.w, int(math.Ceil(cx+radius))+1), min(s.h, int(math.Ceil(cy+radius))+1)
 	for py := y0; py < y1; py++ {
 		dy := float64(py) + 0.5 - cy
 		for px := x0; px < x1; px++ {
@@ -300,57 +403,71 @@ func (c canvas) dot(x, y, d int, color uintptr) {
 	}
 }
 
-func (c canvas) text(x, y, w, h, size int, color uintptr, s string, right bool) {
-	if s == "" || w < 1 {
+func (c canvas) queueText(x, y, w, h, size int, color uintptr, text string, right bool) {
+	if text == "" || w < 1 {
 		return
 	}
-	font := c.fonts[size]
-	if font == 0 {
-		weight := uintptr(400)
-		family := "Microsoft YaHei UI"
-		if size >= 22 {
-			family = "Segoe UI"
-		}
-		// ANTIALIASED_QUALITY (4) avoids ClearType color fringing on dark layered surfaces.
-		font, _, _ = createFont.Call(c.u(-size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(wide(family))))
-		c.fonts[size] = font
-	}
-	bounds := rect{int32(c.px(x)), int32(c.px(y)), int32(c.px(x + w)), int32(c.px(y + h))}
-	x0, y0 := max(0, int(bounds.Left)), max(0, int(bounds.Top))
-	x1, y1 := min(c.w, int(bounds.Right)), min(c.h, int(bounds.Bottom))
-	if x0 >= x1 || y0 >= y1 {
+	c.s.runs = append(c.s.runs, textRun{x, y, w, h, size, color, text, right})
+}
+
+func (c canvas) flushText() {
+	s := c.s
+	if len(s.runs) == 0 {
 		return
 	}
-	// GDI DrawTextW zeroes the alpha byte of pixels it touches; preserve card alpha.
-	saved := make([]byte, (x1-x0)*(y1-y0))
-	idx := 0
-	for py := y0; py < y1; py++ {
-		row := py * c.w * 4
-		for px := x0; px < x1; px++ {
-			saved[idx] = c.pix[row+px*4+3]
-			idx++
+	s.textRects = s.textRects[:0]
+	for _, run := range s.runs {
+		b := rect{int32(c.px(run.x)), int32(c.px(run.y)), int32(c.px(run.x + run.w)), int32(c.px(run.y + run.h))}
+		x0, y0 := max(0, int(b.Left)), max(0, int(b.Top))
+		x1, y1 := min(s.w, int(b.Right)), min(s.h, int(b.Bottom))
+		if x0 >= x1 || y0 >= y1 {
+			continue
 		}
+		// Backup card alpha in this text rect into the reused full-frame alpha buffer.
+		for py := y0; py < y1; py++ {
+			pixRow := py * s.w * 4
+			aRow := py * s.w
+			for px := x0; px < x1; px++ {
+				s.alphaBuf[aRow+px] = s.pix[pixRow+px*4+3]
+			}
+		}
+		s.textRects = append(s.textRects, rect{int32(x0), int32(y0), int32(x1), int32(y1)})
+
+		font := s.fonts[run.size]
+		if font == 0 {
+			weight := uintptr(400)
+			family := "Microsoft YaHei UI"
+			if run.size >= 22 {
+				family = "Segoe UI"
+			}
+			// ANTIALIASED_QUALITY (4) avoids ClearType color fringing on dark layered surfaces.
+			font, _, _ = createFont.Call(c.u(-run.size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(wide(family))))
+			s.fonts[run.size] = font
+		}
+		old, _, _ := selectObject.Call(s.dc, font)
+		setText.Call(s.dc, rgb(run.color))
+		flags := uintptr(0x8824)
+		if run.right {
+			flags |= 2
+		}
+		drawText.Call(s.dc, uintptr(unsafe.Pointer(wide(run.s))), ^uintptr(0), uintptr(unsafe.Pointer(&b)), flags)
+		selectObject.Call(s.dc, old)
 	}
-	old, _, _ := selectObject.Call(c.dc, font)
-	setText.Call(c.dc, rgb(color))
-	flags := uintptr(0x8824)
-	if right {
-		flags |= 2
-	}
-	drawText.Call(c.dc, uintptr(unsafe.Pointer(wide(s))), ^uintptr(0), uintptr(unsafe.Pointer(&bounds)), flags)
+	// Single kernel flush for the entire frame's text batch.
 	gdiFlush.Call()
-	selectObject.Call(c.dc, old)
-	idx = 0
-	for py := y0; py < y1; py++ {
-		row := py * c.w * 4
-		for px := x0; px < x1; px++ {
-			c.pix[row+px*4+3] = saved[idx]
-			idx++
+	for _, r := range s.textRects {
+		for py := int(r.Top); py < int(r.Bottom); py++ {
+			pixRow := py * s.w * 4
+			aRow := py * s.w
+			for px := int(r.Left); px < int(r.Right); px++ {
+				s.pix[pixRow+px*4+3] = s.alphaBuf[aRow+px]
+			}
 		}
 	}
 }
 
 func (c canvas) chart(x, y, w, h int, card statusCard) {
+	s := c.s
 	vals := card.values
 	if len(vals) < 2 {
 		return
@@ -387,15 +504,15 @@ func (c canvas) chart(x, y, w, h int, card statusCard) {
 		}
 		ax, ay, bx, by := pts[i].x, pts[i].y, pts[i+1].x, pts[i+1].y
 		sx0 := max(0, int(math.Floor(ax)))
-		sx1 := min(c.w, int(math.Floor(bx)))
+		sx1 := min(s.w, int(math.Floor(bx)))
 		if i == len(pts)-2 || !pts[i+2].valid {
-			sx1 = min(c.w, int(math.Ceil(bx)))
+			sx1 = min(s.w, int(math.Ceil(bx)))
 		}
 		for px := sx0; px < sx1; px++ {
 			t := clamp01((float64(px) + 0.5 - ax) / max(1e-6, bx-ax))
 			topY := ay + (by-ay)*t
 			py0 := max(0, int(math.Floor(topY)))
-			py1 := min(c.h, int(math.Ceil(bottom)))
+			py1 := min(s.h, int(math.Ceil(bottom)))
 			for py := py0; py < py1; py++ {
 				cov := clamp01(float64(py) + 1 - topY)
 				if cov > 0 {
@@ -412,9 +529,9 @@ func (c canvas) chart(x, y, w, h int, card statusCard) {
 		}
 		ax, ay, bx, by := pts[i].x, pts[i].y, pts[i+1].x, pts[i+1].y
 		x0 := max(0, int(math.Floor(min(ax, bx)))-pad)
-		x1 := min(c.w, int(math.Ceil(max(ax, bx)))+pad)
+		x1 := min(s.w, int(math.Ceil(max(ax, bx)))+pad)
 		y0 := max(0, int(math.Floor(min(ay, by)))-pad)
-		y1 := min(c.h, int(math.Ceil(max(ay, by)))+pad)
+		y1 := min(s.h, int(math.Ceil(max(ay, by)))+pad)
 		for py := y0; py < y1; py++ {
 			cy := float64(py) + 0.5
 			for px := x0; px < x1; px++ {
@@ -445,22 +562,22 @@ func (c canvas) card(card statusCard, x, y, w, h, slot int) {
 	const ink = 0xf1f4fa
 	const muted = 0xaeb7c5
 	c.dot(x+17, y+18, 8, card.color)
-	c.text(x+34, y+2, 105, 40, 15, ink, card.title, false)
+	c.queueText(x+34, y+2, 105, 40, 15, ink, card.title, false)
 	if h < 95 {
-		c.text(x+114, y+2, w-132, 40, 12, muted, card.summary, true)
+		c.queueText(x+114, y+2, w-132, 40, 12, muted, card.summary, true)
 		return
 	}
-	c.text(x+w-148, y+2, 129, 40, 12, muted, tr("打开主窗口  ↗"), true)
+	c.queueText(x+w-148, y+2, 129, 40, 12, muted, tr("打开主窗口  ↗"), true)
 	size := 34
 	if len(card.primary) > 8 {
 		size = 23
 	}
-	c.text(x+18, y+44, w/2, 44, size, ink, card.primary, false)
+	c.queueText(x+18, y+44, w/2, 44, size, ink, card.primary, false)
 	c.chart(x+w/2+8, y+49, w/2-30, 32, card)
 	if h < 120 {
 		return
 	}
-	c.text(x+20, y+89, w-40, 22, 12, muted, card.secondary, false)
+	c.queueText(x+20, y+89, w-40, 22, 12, muted, card.secondary, false)
 	if h < 147 {
 		return
 	}
@@ -473,33 +590,20 @@ func (c canvas) card(card statusCard, x, y, w, h, slot int) {
 		if row[1] == "" {
 			width = w - 40
 		}
-		c.text(x+20, y+129+i*30, width, 28, 13, muted, row[0], false)
-		c.text(x+w-151, y+129+i*30, 131, 28, 13, ink, row[1], true)
+		c.queueText(x+20, y+129+i*30, width, 28, 13, muted, row[0], false)
+		c.queueText(x+w-151, y+129+i*30, 131, 28, 13, ink, row[1], true)
 	}
 }
 
-func (t *trayPanel) drawDIB() (dc, bitmap, old uintptr, w, height int, pix []byte) {
-	w, height = t.px(cardW), t.px(cardH)
-	if w < 1 || height < 1 {
-		return
+func (t *trayPanel) drawFrame() *traySurface {
+	w, height := t.px(cardW), t.px(cardH)
+	if !t.surface.ensure(w, height, t.scale) {
+		return nil
 	}
-	dc, _, _ = createDC.Call(0)
-	if dc == 0 {
-		return
-	}
-	// Top-down 32-bit BGRA DIB for pre-multiplied alpha layered rendering.
-	info := [10]int32{40, int32(w), -int32(height), 32<<16 | 1}
-	var pixels *byte
-	bitmap, _, _ = createDIB.Call(dc, uintptr(unsafe.Pointer(&info)), 0, uintptr(unsafe.Pointer(&pixels)), 0, 0)
-	if bitmap == 0 || pixels == nil {
-		deleteDC.Call(dc)
-		return 0, 0, 0, 0, 0, nil
-	}
-	old, _, _ = selectObject.Call(dc, bitmap)
-	pix = unsafe.Slice(pixels, w*height*4)
-	clear(pix)
-	setBkMode.Call(dc, 1)
-	c := canvas{trayPanel: t, dc: dc, w: w, h: height, pix: pix, fonts: make(map[int]uintptr)}
+	s := &t.surface
+	clear(s.pix)
+	s.runs = s.runs[:0]
+	c := canvas{trayPanel: t, s: s}
 	// Interpolate shared edges so the expanded card hands its space to its neighbor.
 	base := int(math.Floor(t.position))
 	f := t.position - float64(base)
@@ -515,26 +619,21 @@ func (t *trayPanel) drawDIB() (dc, bitmap, old uintptr, w, height int, pix []byt
 		x := lerp(margins[i], margins[i-1])
 		c.card(t.cards[idx], x, lerp(offsets[i], offsets[i-1]), cardW-2*x, lerp(sizes[i], sizes[i-1]), i-1)
 	}
-	for _, font := range c.fonts {
-		deleteObject.Call(font)
-	}
-	return dc, bitmap, old, w, height, pix
+	c.flushText()
+	return s
 }
 
 func (t *trayPanel) render() {
 	if !t.shown || len(t.cards) == 0 || t.icon.Window == 0 {
 		return
 	}
-	dc, bitmap, old, w, height, _ := t.drawDIB()
-	if dc == 0 {
+	s := t.drawFrame()
+	if s == nil {
 		return
 	}
 	dst := point{int32(t.x), int32(t.y)}
-	winSize := size{int32(w), int32(height)}
+	winSize := size{int32(s.w), int32(s.h)}
 	src := point{0, 0}
 	blend := blendFunction{0, 0, 255, 1}
-	updateLayer.Call(t.icon.Window, 0, uintptr(unsafe.Pointer(&dst)), uintptr(unsafe.Pointer(&winSize)), dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
-	selectObject.Call(dc, old)
-	deleteObject.Call(bitmap)
-	deleteDC.Call(dc)
+	updateLayer.Call(t.icon.Window, 0, uintptr(unsafe.Pointer(&dst)), uintptr(unsafe.Pointer(&winSize)), s.dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
 }

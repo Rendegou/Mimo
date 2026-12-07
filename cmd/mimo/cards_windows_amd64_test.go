@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"testing"
+	"time"
 
 	monitor "github.com/Rendegou/Mimo"
 	"github.com/Rendegou/Mimo/backend"
@@ -118,15 +119,12 @@ func TestTrayAntiAliasedAlphaSurface(t *testing.T) {
 		cards:    makeCards(frames),
 		hot:      -1,
 	}
-	dc, bmp, old, w, h, pix := p.drawDIB()
-	if dc == 0 || len(pix) != w*h*4 {
-		t.Fatalf("drawDIB failed: dc=%v w=%d h=%d len=%d", dc, w, h, len(pix))
+	s := p.drawFrame()
+	if s == nil || len(s.pix) != s.w*s.h*4 {
+		t.Fatalf("drawFrame failed: s=%v", s)
 	}
-	defer func() {
-		selectObject.Call(dc, old)
-		deleteObject.Call(bmp)
-		deleteDC.Call(dc)
-	}()
+	defer p.surface.release()
+	w, h, pix := s.w, s.h, s.pix
 
 	// Outer transparent corner must be fully transparent.
 	if a := pix[3]; a != 0 {
@@ -174,5 +172,43 @@ func TestTrayAntiAliasedAlphaSurface(t *testing.T) {
 		if err := png.Encode(f, img); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func BenchmarkTrayDrawFrame(b *testing.B) {
+	rx, tx, rd := 42000.0, 5000.0, 130000.0
+	frames := make([]backend.ResourceFrame, 60)
+	for i := range frames {
+		v := rx + float64(i%7)*150000
+		r, tv := rd, tx
+		frames[i] = backend.ResourceFrame{
+			Sample:    backend.Sample{Host: backend.Percent{Value: 10.7, Valid: true}, Processes: 454, Threads: 7677},
+			Resources: &monitor.ResourceSample{ReadBPS: &r, ReceiveBPS: &v, SendBPS: &tv},
+		}
+	}
+	p := &trayPanel{shown: true, scale: 1.5, position: 5.3, cards: makeCards(frames), hot: -1}
+	defer p.surface.release()
+	p.drawFrame() // warm persistent surface
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		p.drawFrame()
+	}
+}
+
+func TestTraySpringAnimation(t *testing.T) {
+	p := &trayPanel{position: 0, target: 1}
+	p.animating.Store(true)
+	now := time.Now()
+	p.lastTick = now
+	// Simulate 120Hz VSync frames for 500ms.
+	for i := 0; i < 60 && p.animating.Load(); i++ {
+		now = now.Add(8333 * time.Microsecond)
+		p.stepAnimation(now)
+		if p.position < 0 || p.position > 1.001 {
+			t.Fatalf("unexpected overshoot at frame %d: pos=%v", i, p.position)
+		}
+	}
+	if p.animating.Load() || p.position != 1 || p.velocity != 0 {
+		t.Fatalf("spring did not settle cleanly: animating=%v pos=%v vel=%v", p.animating.Load(), p.position, p.velocity)
 	}
 }
