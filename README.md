@@ -6,7 +6,7 @@ Mimo 是 ThreadsMonitor 的桌面客户端，面向 Windows x64、macOS（Apple 
 
 **Windows** 从 [Releases](https://github.com/Rendegou/threadsmonitor/releases) 下载 `ThreadsMonitor.exe`，需要 Windows WebView2 Runtime。运行后单击通知区域图标，滚轮切换总览、CPU、内存、GPU、磁盘和网络，点击中间卡片打开仪表盘。关窗后继续采样，右键托盘可退出。
 
-**macOS 和 Linux** 启动后直接显示仪表盘，使用系统窗口栏，关闭窗口退出。macOS 解压对应架构的 ZIP 后打开 Mimo.app，构建产物仅作临时签名，未经 Apple 公证。Linux 解压 tar.gz 后运行 `./Mimo`，需要 GTK 4、WebKitGTK 6.0 和图形会话。托盘菜单是否可见取决于桌面环境。
+**macOS 和 Linux** 启动后直接显示仪表盘，使用系统窗口栏，关闭窗口退出。macOS 解压对应架构的 ZIP 后打开 Mimo.app，构建产物仅作临时签名，未经 Apple 公证。Linux 解压 tar.gz 后运行 `./Mimo`，需要 GTK 4、WebKitGTK 6.0 和图形会话。托盘菜单是否可见取决于桌面环境。Ubuntu 24.04 若出现 `bwrap: setting up uid map: Permission denied`，需要为固定安装路径配置允许 `userns` 的 AppArmor 规则，见工作流中仅针对 Mimo 的示例。
 
 两端通过 [gopsutil](https://github.com/shirou/gopsutil) 读取系统 CPU、内存、磁盘和网络计数器，通过 Linux procfs 或 macOS libproc 读取进程和线程。系统权限可能限制可见范围，macOS 使用 XNU 的线程 ID 查询，系统拒绝时仍可关注进程。GPU、温度、功耗、进程图标和滚轮托盘卡片目前仅支持 Windows。
 

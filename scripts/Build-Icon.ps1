@@ -20,12 +20,13 @@ $images = foreach ($size in 16,20,24,32,40,48,64,128,256,1024) {
     $white = [Drawing.Brushes]::White
     $black = [Drawing.Brushes]::Black
     $face = [Drawing.Drawing2D.GraphicsPath]::new()
-    # Circular arc ends tangent to the bottom, with the tile's corner radius.
-    $face.AddArc([single]-9.8,[single]32.5,[single]63,[single]63,[single]226.47,[single]133.53)
+    # Visible black area grows from 23.7% to roughly 27.3% of the tile.
+    $face.AddArc([single]-9.75,[single]33.35,[single]61.3,[single]61.3,[single]227.01,[single]132.99)
     $face.AddArc(0,44,20,20,90,90)
     $face.CloseFigure()
     $g.FillPath($black,$face)
     $face.Dispose()
+    $g.TranslateTransform(-0.7,0.65)
     foreach ($x in 16,28.4) {
         $g.FillEllipse($white,[single]($x-5.45),[single]39.55,[single]10.9,[single]10.9)
         $g.FillEllipse($black,[single]($x+0.45),[single]40.35,[single]3.65,[single]3.65)

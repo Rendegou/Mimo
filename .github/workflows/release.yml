@@ -73,11 +73,14 @@ jobs:
           mkdir dist
           if [ "$RUNNER_OS" = Linux ]; then
             go build -tags production -trimpath -ldflags '-s -w' -o Mimo ./kubai-studio
+            # Allow WebKit's bubblewrap child to create a namespace on Ubuntu 24.04.
+            # Scope the rule to this binary and keep the WebKit sandbox enabled.
+            printf 'abi <abi/4.0>,\nprofile mimo-ci "%s/Mimo" flags=(unconfined) {\n  userns,\n}\n' "$PWD" | sudo apparmor_parser -r
             timeout 30s xvfb-run -a dbus-run-session -- bash -ec '
               ./Mimo -port 18761 &
               pid=$!
               trap "kill $pid" EXIT
-              curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:18761/live.html -o /dev/null
+              curl --retry-delay 1 --retry 8 --retry-connrefused -fsS http://127.0.0.1:18761/live.html -o /dev/null
               sleep 3
               curl -fsS http://127.0.0.1:18761/api/threads | jq -e ".Rows | length > 0"
             '
@@ -94,6 +97,12 @@ jobs:
             iconutil -c icns Mimo.iconset -o Mimo.app/Contents/Resources/Mimo.icns
             codesign --force --sign - Mimo.app
             codesign --verify --strict Mimo.app
+            Mimo.app/Contents/MacOS/Mimo -port 18761 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            curl --retry-delay 1 --retry 8 --retry-connrefused -fsS http://127.0.0.1:18761/live.html -o /dev/null
+            sleep 3
+            curl -fsS http://127.0.0.1:18761/api/threads | jq -e '.Rows | length > 0'
             ditto -c -k --keepParent Mimo.app "dist/Mimo-$TARGET.zip"
           fi
       - uses: actions/upload-artifact@v7
