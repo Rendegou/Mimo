@@ -35,6 +35,10 @@ func rate(v *float64) string {
 	return "—"
 }
 func makeCards(frames []backend.ResourceFrame) []statusCard {
+	gpuID, _ := dashboardGPU.resolve(latestCards(frames))
+	return cardsForGPU(frames, gpuID)
+}
+func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 	cards := []statusCard{
 		{title: tr("系统总览"), color: 0x77baff},
 		{title: "CPU", color: 0x77baff},
@@ -66,7 +70,14 @@ func makeCards(frames []backend.ResourceFrame) []statusCard {
 			if r.MemoryUsed != nil && r.MemoryTotal != nil && *r.MemoryTotal > 0 {
 				data[2] = 100 * float64(*r.MemoryUsed) / float64(*r.MemoryTotal)
 			}
-			if r.GPUPercent != nil {
+			if gpuID != "" {
+				for _, a := range r.GPUs {
+					if a.ID == gpuID {
+						data[3] = a.Percent
+						break
+					}
+				}
+			} else if r.GPUPercent != nil {
 				data[3] = *r.GPUPercent
 			}
 			if r.ReadBPS != nil && r.WriteBPS != nil {
@@ -107,9 +118,31 @@ func makeCards(frames []backend.ResourceFrame) []statusCard {
 			}
 			cards[2].details[i] = [2]string{p.Name, fmt.Sprintf("%.0f MiB", float64(p.Bytes)/(1<<20))}
 		}
-		cards[3].primary = number(r.GPUPercent, "%")
+		name, temp, power := r.GPUName, r.TemperatureC, r.PowerW
+		if gpuID != "" {
+			name = ""
+			for i, a := range r.GPUs {
+				if a.ID != gpuID {
+					continue
+				}
+				name = a.Name
+				for _, other := range r.GPUs {
+					if other.ID != gpuID && other.Name == name {
+						name = fmt.Sprintf("%s · %d", name, i+1)
+						break
+					}
+				}
+				break
+			}
+			if name == "" || name != r.GPUName {
+				temp, power = nil, nil
+			}
+		}
+		if value := cards[3].values[len(frames)-1]; value >= 0 {
+			cards[3].primary = number(&value, "%")
+		}
 		cards[3].secondary = tr("GPU 使用率")
-		cards[3].details = [3][2]string{{r.GPUName, ""}, {tr("温度"), number(r.TemperatureC, " °C")}, {tr("功耗"), number(r.PowerW, " W")}}
+		cards[3].details = [3][2]string{{name, ""}, {tr("温度"), number(temp, " °C")}, {tr("功耗"), number(power, " W")}}
 		cards[4].primary = rate(r.ReadBPS)
 		cards[4].secondary = tr("读取")
 		cards[4].details = [3][2]string{{tr("写入"), rate(r.WriteBPS)}, {tr("读取峰值"), rate(peaks[0])}, {tr("写入峰值"), rate(peaks[1])}}

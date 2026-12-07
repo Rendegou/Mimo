@@ -46,6 +46,7 @@ func main() {
 	started := strconv.FormatInt(time.Now().UnixNano(), 10)
 	mux := http.NewServeMux()
 	registerLanguage(mux)
+	dashboardGPU.register(mux, d)
 	registerStartup(mux)
 	if registerRelay != nil {
 		registerRelay(mux, d)
@@ -75,6 +76,7 @@ func main() {
 			d.RequestDetail(detail)
 		}
 		status, frames := d.Since(after)
+		gpuID, pinned := dashboardGPU.resolve(latestCards(frames))
 		var watch []monitor.WatchValue
 		if len(targets) > 0 && len(frames) > 0 {
 			if last := frames[len(frames)-1].Resources; last != nil {
@@ -83,11 +85,13 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(struct {
-			Watch   []monitor.WatchValue
-			Started string
-			Status  backend.Status
-			Samples []backend.ResourceFrame
-		}{watch, started, status, frames})
+			GPU       string `json:",omitempty"`
+			GPUPinned bool   `json:",omitempty"`
+			Watch     []monitor.WatchValue
+			Started   string
+			Status    backend.Status
+			Samples   []backend.ResourceFrame
+		}{gpuID, pinned, watch, started, status, frames})
 	}
 	mux.HandleFunc("GET /api/samples", samples)
 	mux.HandleFunc("POST /api/samples", samples)

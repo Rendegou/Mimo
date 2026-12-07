@@ -88,8 +88,25 @@ function metricCards(series){
 }
 mountIcons()
 setFace(face)
-let gpuID='',gpuCards=[],gpuKey=''
-try{gpuID=localStorage.getItem('mimo.gpu')||''}catch{}
+let gpuID='',gpuCards=[],gpuKey='',gpuVersion=0,gpuPending=0
+let gpuWrite=Promise.resolve()
+function chooseGPU(id){
+  gpuID=id
+  const version=++gpuVersion
+  gpuPending++
+  gpuWrite=gpuWrite.then(async()=>{
+    try{
+      const res=await fetch('/api/gpu',{method:'POST',headers:{'X-Mimo-GPU':id},signal:AbortSignal.timeout(4000)})
+      if(!res.ok)throw Error()
+      try{localStorage.removeItem('mimo.gpu')}catch{}
+    }catch{
+      if(version===gpuVersion){
+        $('#notice').textContent=tr('显卡选择同步失败，请重试')
+        $('#notice').hidden=false
+      }
+    }finally{gpuPending--}
+  })
+}
 const selectedCard=r=>r?.GPUs?.find(a=>a.ID===gpuID)
 const gpuMenu=$('#gpu-menu'),gpuCaption=$('.ticks span:nth-child(2)')
 const gpuButton=document.createElement('button')
@@ -110,8 +127,7 @@ function syncCards(cards){
     b.setAttribute('aria-pressed',a.ID===gpuID)
     b.onclick=()=>{
       gpuMenu.hidePopover()
-      gpuID=a.ID
-      try{localStorage.setItem('mimo.gpu',gpuID)}catch{}
+      chooseGPU(a.ID)
       syncCards(gpuCards)
       render()
     }
@@ -622,6 +638,7 @@ async function poll(){
   busy=true
   try{
     const after=frames.at(-1)?.Sequence??0
+    const selectionVersion=gpuVersion
     const targets=watched
     const params=new URLSearchParams({after})
     const detail=detailMetric()
@@ -629,7 +646,7 @@ async function poll(){
     const res=await fetch('/api/samples?'+params,{signal:AbortSignal.timeout(4000),
       ...(targets.length?{method:'POST',body:JSON.stringify(targets)}:{})})
     if(!res.ok)throw Error()
-    const {Started,Status:status,Samples:batch,Watch}=await res.json()
+    const {Started,Status:status,Samples:batch,Watch,GPU,GPUPinned}=await res.json()
     if(paused||hover!==null||threadDialog.open)return
     if(!status.Running)throw Error()
     if(session && (session!==Started||status.Sequence<after)){
@@ -643,6 +660,14 @@ async function poll(){
 
     $('#signal').title=tr('每秒采样')
     if(batch?.length){
+      if(GPU&&!gpuPending&&selectionVersion===gpuVersion){
+        if(!gpuID&&!GPUPinned){
+          let legacy
+          try{legacy=localStorage.getItem('mimo.gpu')}catch{}
+          if(legacy&&batch.findLast(f=>f.Resources?.GPUs?.length)?.Resources.GPUs.some(a=>a.ID===legacy))chooseGPU(legacy)
+        }
+        if(!gpuPending)gpuID=GPU
+      }
       finishBoot()
       if(Watch)batch.at(-1).Watch=Object.fromEntries(targets.map((t,i)=>[watchKey(t),Watch[i]]))
       frames=frames.concat(batch).slice(-300)
