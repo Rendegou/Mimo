@@ -73,8 +73,9 @@
         <svg viewBox="0 0 1000 200" preserveAspectRatio="none"></svg>
         <div class="peaks-layer"></div>
         <div class="marker"></div>
+        <button id="zoom-reset" type="button" hidden></button>
       </div>
-      <div class="ticks"><span></span><span></span><span></span></div>
+      <div class="ticks"><span></span><span class="tick-mid"></span><span class="tick-context"></span><span class="tick-mid"></span><span></span></div>
     </div>
     <div class="transport">
       <button id="back" aria-label="上一秒" title="上一秒"><i data-icon="chevron-left"></i></button>
@@ -156,44 +157,93 @@
   </div>
 </dialog>
 <dialog id="settings" aria-labelledby="settings-title">
-  <div class="settings-heading"><h2 id="settings-title">设置</h2><button id="settings-close" aria-label="关闭" autofocus><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button></div>
-  <section>
-    <h3 id="mode-title">外观</h3>
-    <div class="modes" role="group" aria-labelledby="mode-title">
-      <button data-mode="system"><span></span>跟随系统</button>
-      <button data-mode="light"><span></span>浅色</button>
-      <button data-mode="dark"><span></span>深色</button>
+  <div class="settings-shell">
+    <nav class="settings-nav" role="tablist" aria-label="设置分类">
+      <div class="settings-brand"><h2 id="settings-title">设置</h2></div>
+      <button type="button" role="tab" data-tab="appearance" aria-selected="true"><i data-icon="layers"></i><span>外观</span></button>
+      <button type="button" role="tab" data-tab="units" aria-selected="false"><i data-icon="chart-bar"></i><span>单位与时间</span></button>
+      <button type="button" role="tab" data-tab="system" aria-selected="false"><i data-icon="settings"></i><span>系统</span></button>
+    </nav>
+    <div class="settings-body">
+      <div class="settings-heading">
+        <h3 id="settings-section-title">外观</h3>
+        <button id="settings-close" aria-label="关闭" autofocus><svg viewBox="0 0 20 20"><path d="M5 5l10 10M5 15 15 5"/></svg></button>
+      </div>
+      <div class="settings-panels">
+        <div class="settings-pane" data-pane="appearance">
+          <div class="setting-card">
+            <div class="setting-card-head"><h4 id="mode-title">主题模式</h4></div>
+            <div class="modes" role="group" aria-labelledby="mode-title">
+              <button data-mode="system"><span></span>跟随系统</button>
+              <button data-mode="light"><span></span>浅色</button>
+              <button data-mode="dark"><span></span>深色</button>
+            </div>
+          </div>
+          <div class="setting-card">
+            <div class="setting-card-head"><h4 id="palette-title">主题配色</h4><small id="palette-name"></small></div>
+            <div id="palettes" role="group" aria-labelledby="palette-title"></div>
+          </div>
+        </div>
+        <div class="settings-pane" data-pane="units" hidden>
+          <div class="setting-group">
+            <div class="setting-row">
+              <div><label for="unit-Disk" id="disk-units">磁盘单位</label><small>读写速率与进程 I/O</small></div>
+              <select id="unit-Disk" class="unit-select" data-rate-select="Disk" aria-labelledby="disk-units"></select>
+            </div>
+            <div class="setting-row">
+              <div><label for="unit-Network" id="network-units">网络单位</label><small>上下行与进程流量</small></div>
+              <select id="unit-Network" class="unit-select" data-rate-select="Network" aria-labelledby="network-units"></select>
+            </div>
+            <div class="setting-row">
+              <div><label for="unit-Memory" id="memory-units">内存单位</label><small>整机容量与进程占用</small></div>
+              <select id="unit-Memory" class="unit-select" data-rate-select="Memory" aria-labelledby="memory-units"></select>
+            </div>
+            <div class="setting-row" data-windows-only>
+              <div><h4 id="temp-units">温度单位</h4><small>显卡与热区温度</small></div>
+              <div class="unit-seg" role="group" aria-labelledby="temp-units" data-rate="Temp"></div>
+            </div>
+            <div class="setting-row" data-windows-only>
+              <div><h4 id="power-units">功耗单位</h4><small>CPU 与显卡功耗</small></div>
+              <div class="unit-seg" role="group" aria-labelledby="power-units" data-rate="Power"></div>
+            </div>
+          </div>
+          <div class="setting-group">
+            <div class="setting-row">
+              <div><h4 id="time-precision-title">时间精度</h4><small>气泡、峰值与时间轴显示精度</small></div>
+              <div class="unit-seg" role="group" aria-labelledby="time-precision-title" id="time-precision">
+                <button type="button" data-precision="s">秒</button>
+                <button type="button" data-precision="ms">毫秒</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-pane" data-pane="system" hidden>
+          <div class="setting-group">
+            <div class="setting-row">
+              <div><h4 id="startup-title">开机自启动</h4><small id="startup-help">登录系统后自动启动 Mimo</small></div>
+              <button id="startup" role="switch" aria-checked="false" aria-labelledby="startup-title" aria-describedby="startup-help" disabled></button>
+            </div>
+            <div class="setting-row">
+              <div><h4 id="mcp-title">MCP · AI 接入</h4><small id="mcp-help">仅本机只读，可查看资源和进程名</small></div>
+              <button id="mcp" role="switch" aria-checked="false" aria-labelledby="mcp-title" aria-describedby="mcp-help" disabled></button>
+            </div>
+            <div id="mcp-info" hidden><small></small><button id="mcp-copy">复制配置</button></div>
+          </div>
+          <div id="updates" class="setting-group" hidden>
+            <div class="setting-row">
+              <div><h4>Mimo <span id="build-version"></span></h4><small role="status" id="update-status"></small></div>
+              <button id="update-action">检查更新</button>
+            </div>
+            <div id="update-confirm" hidden>
+              <small>重启会清空最近五分钟的回放，设置和关注列表会保留。</small>
+              <div><button id="update-cancel">取消更新</button><button id="update-restart">确认重启并更新</button></div>
+            </div>
+          </div>
+        </div>
+        <div id="settings-error" role="status" hidden></div>
+      </div>
     </div>
-    <div class="setting-line"><h3 id="palette-title">配色</h3><small id="palette-name"></small></div>
-    <div id="palettes" role="group" aria-labelledby="palette-title"></div>
-  </section>
-  <section class="startup rate-settings">
-    <div class="setting-line unit-wide"><h3 id="disk-units">磁盘单位</h3><div role="group" aria-labelledby="disk-units" data-rate="Disk"></div></div>
-    <div class="setting-line unit-wide"><h3 id="network-units">网络单位</h3><div role="group" aria-labelledby="network-units" data-rate="Network"></div></div>
-    <div class="setting-line"><h3 id="memory-units">内存单位</h3><div role="group" aria-labelledby="memory-units" data-rate="Memory"></div></div>
-    <div class="setting-line" data-windows-only><h3 id="temp-units">温度单位</h3><div role="group" aria-labelledby="temp-units" data-rate="Temp"></div></div>
-    <div class="setting-line" data-windows-only><h3 id="power-units">功耗单位</h3><div role="group" aria-labelledby="power-units" data-rate="Power"></div></div>
-  </section>
-  <section class="setting-line startup">
-    <div><h3 id="startup-title">开机自启动</h3><small id="startup-help">登录系统后自动启动 Mimo</small></div>
-    <button id="startup" role="switch" aria-checked="false" aria-labelledby="startup-title" aria-describedby="startup-help" disabled></button>
-  </section>
-  <section class="setting-line startup">
-    <div><h3 id="mcp-title">MCP · AI 接入</h3><small id="mcp-help">仅本机只读，可查看资源和进程名</small></div>
-    <button id="mcp" role="switch" aria-checked="false" aria-labelledby="mcp-title" aria-describedby="mcp-help" disabled></button>
-  </section>
-  <div id="mcp-info" hidden><small></small><button id="mcp-copy">复制配置</button></div>
-  <section id="updates" class="startup" hidden>
-    <div class="setting-line">
-      <div><h3>Mimo <span id="build-version"></span></h3><small role="status" id="update-status"></small></div>
-      <button id="update-action">检查更新</button>
-    </div>
-    <div id="update-confirm" hidden>
-      <small>重启会清空最近五分钟的回放，设置和关注列表会保留。</small>
-      <div><button id="update-cancel">取消更新</button><button id="update-restart">确认重启并更新</button></div>
-    </div>
-  </section>
-  <div id="settings-error" role="status" hidden></div>
+  </div>
 </dialog>
 </body>
 </html>

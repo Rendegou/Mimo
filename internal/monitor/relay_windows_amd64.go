@@ -11,39 +11,62 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/windows"
 )
 
-// The elevated process only collects ETW. No UI, configuration, MCP or
-// command execution. A disconnected or stalled client releases ETW.
+// The elevated process only collects and aggregates ETW traffic.
 type NetworkRelay struct {
 	conn    net.Conn
 	decoder *json.Decoder
+	paused  bool
 }
 
 func (r *NetworkRelay) Close() { r.conn.Close() }
 
 type trafficBatch struct {
 	Valid bool
+	State string `json:",omitempty"`
 	Rows  map[uint32][3]uint64
 }
 
-func (r *NetworkRelay) drain(dst map[uint32]traffic) (bool, error) {
-	r.conn.SetDeadline(time.Now().Add(120 * time.Millisecond))
-	if _, err := r.conn.Write([]byte{1}); err != nil {
-		return false, err
+const (
+	trafficPoll      byte = 1
+	trafficPause     byte = 2
+	trafficIOTimeout      = 120 * time.Millisecond
+	trafficLease          = 8 * time.Second
+)
+
+func (r *NetworkRelay) pause() error {
+	if r.paused {
+		return nil
 	}
+	r.conn.SetWriteDeadline(time.Now().Add(trafficIOTimeout))
+	_, err := r.conn.Write([]byte{trafficPause})
+	if err == nil {
+		r.paused = true
+	}
+	return err
+}
+
+func (r *NetworkRelay) drain(dst map[uint32]traffic) (bool, string, error) {
+	r.conn.SetDeadline(time.Now().Add(trafficIOTimeout))
+	if _, err := r.conn.Write([]byte{trafficPoll}); err != nil {
+		return false, "", err
+	}
+	r.paused = false
 	var b trafficBatch
 	if err := r.decoder.Decode(&b); err != nil {
-		return false, err
+		return false, "", err
 	}
 	clear(dst)
 	for pid, v := range b.Rows {
 		dst[pid] = traffic{rx: v[0], tx: v[1], first: v[2]}
 	}
-	return b.Valid, nil
+	return b.Valid, b.State, nil
 }
 
 func RequestNetworkRelay() (*NetworkRelay, error) {
@@ -117,45 +140,139 @@ func RunNetworkHelper(arg string) {
 	if trace.start() != nil {
 		return
 	}
-	defer trace.stop()
 	if _, err = c.Write([]byte{1}); err != nil {
+		trace.stop()
 		return
 	}
-	serveTraffic(c, &trace)
+	serveTraffic(c, &trace, trafficLease)
 }
-func serveTraffic(c net.Conn, trace *networkTrace) {
+
+type relayTrace interface {
+	start() error
+	stop()
+	running() bool
+	drain(map[uint32]traffic) bool
+}
+
+func serveTraffic(c net.Conn, trace relayTrace, lease time.Duration) {
+	// ETW can take longer to start or stop than the sampler's I/O budget.
+	// Keep the protocol responsive while one worker owns those transitions.
+	var traceMu sync.Mutex
+	var wanted, pausePending atomic.Bool
+	wanted.Store(true)
+	changed := make(chan struct{}, 1)
+	stop, done := make(chan struct{}), make(chan struct{})
+	warming, unavailable := true, false
+	go func() {
+		defer close(done)
+		defer trace.stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-changed:
+				traceMu.Lock()
+				if pausePending.Swap(false) {
+					trace.stop()
+					unavailable = false
+				}
+				if wanted.Load() && !trace.running() {
+					trace.stop()
+					unavailable = trace.start() != nil
+					warming = true
+				}
+				traceMu.Unlock()
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		<-done
+	}()
+	setDemand := func(active bool) {
+		wanted.Store(active)
+		if !active {
+			pausePending.Store(true)
+		}
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
+
 	enc := json.NewEncoder(c)
 	data := map[uint32]traffic{}
 	b := trafficBatch{Rows: map[uint32][3]uint64{}}
+	active := true
 	for {
-		c.SetDeadline(time.Now().Add(8 * time.Second))
+		var readDeadline time.Time
+		if active {
+			readDeadline = time.Now().Add(lease)
+		}
+		c.SetReadDeadline(readDeadline)
 		var tick [1]byte
-		if _, err := io.ReadFull(c, tick[:]); err != nil || tick[0] != 1 {
+		if _, err := io.ReadFull(c, tick[:]); err != nil {
+			if active && errors.Is(err, os.ErrDeadlineExceeded) {
+				active = false
+				setDemand(false)
+				continue
+			}
 			return
 		}
-		select {
-		case <-trace.done:
-			return
+		switch tick[0] {
+		case trafficPause:
+			active = false
+			setDemand(false)
+			continue
+		case trafficPoll:
 		default:
+			return
 		}
-		b.Valid = trace.drain(data)
 		clear(b.Rows)
-		for pid, v := range data {
-			b.Rows[pid] = [3]uint64{v.rx, v.tx, v.first}
+		b.Valid, b.State = false, "warming"
+		if !active {
+			active = true
+			setDemand(true)
+		} else if !pausePending.Load() && traceMu.TryLock() {
+			if trace.running() {
+				valid := trace.drain(data)
+				if !warming {
+					b.Valid, b.State = valid, ""
+					for pid, v := range data {
+						b.Rows[pid] = [3]uint64{v.rx, v.tx, v.first}
+					}
+				}
+				warming = false
+			} else {
+				if unavailable {
+					b.State = "unavailable"
+				}
+				setDemand(true)
+			}
+			traceMu.Unlock()
 		}
+		c.SetWriteDeadline(time.Now().Add(lease))
 		if enc.Encode(b) != nil {
 			return
 		}
 	}
 }
+
+// CanAuthorizeNetwork reports whether current network demand needs elevation.
+func (r *ResourceSampler) CanAuthorizeNetwork() bool {
+	d := &r.detail
+	return d.relay == nil && d.netFailure == "denied" && time.Now().Before(d.netUntil)
+}
+
 func (r *ResourceSampler) AttachRelay(relay *NetworkRelay) bool {
 	d := &r.detail
-	if d.netFailure != "denied" || d.relay != nil || !time.Now().Before(d.netUntil) {
+	if relay == nil || d.relay != nil {
 		return false
 	}
+	d.trace.stop()
 	d.relay = relay
 	d.netFailure = ""
-	d.lastNet = time.Now()
+	d.lastNet = time.Time{}
 	d.traffic = make(map[uint32]traffic)
 	return true
 }

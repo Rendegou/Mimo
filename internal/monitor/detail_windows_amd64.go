@@ -42,7 +42,11 @@ func (r *ResourceSampler) prepareDetail(now time.Time) {
 	d.gpuValid = false
 	d.netValid = false
 	if !now.Before(d.netUntil) {
-		d.close()
+		d.trace.stop()
+		if d.relay != nil && d.relay.pause() != nil {
+			d.relay.Close()
+			d.relay = nil
+		}
 		d.traffic = nil
 		d.netFailure = ""
 		d.lastNet = time.Time{}
@@ -115,11 +119,19 @@ func (r *ResourceSampler) collectDetail(s *ResourceSample, now time.Time) {
 	var valid bool
 	if d.relay != nil {
 		var err error
-		valid, err = d.relay.drain(d.traffic)
+		var state string
+		if d.traffic == nil {
+			d.traffic = make(map[uint32]traffic)
+		}
+		valid, state, err = d.relay.drain(d.traffic)
 		if err != nil {
 			d.close()
 			d.netFailure = "denied"
 			s.NetworkState = "denied"
+			return
+		}
+		if state != "" {
+			s.NetworkState = state
 			return
 		}
 	} else {

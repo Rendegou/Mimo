@@ -161,6 +161,18 @@ func (n *networkTrace) stop() {
 	n.consumer = 0
 	n.byPID = nil
 }
+
+func (n *networkTrace) running() bool {
+	if n.session == 0 {
+		return false
+	}
+	select {
+	case <-n.done:
+		return false
+	default:
+		return true
+	}
+}
 func (n *networkTrace) drain(dst map[uint32]traffic) bool {
 	select {
 	case <-n.done:

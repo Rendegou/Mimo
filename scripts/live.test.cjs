@@ -177,10 +177,12 @@ function createHarness(fetchImpl, opts = {}) {
   const wave = reg('div', 'wave')
   const peaksLayer = createNode('div'); peaksLayer.className = 'peaks-layer'
   const marker = createNode('div'); marker.className = 'marker'
-  wave.append(createNode('svg'), peaksLayer, marker)
+  const zoomReset = reg('button', 'zoom-reset')
+  wave.append(createNode('svg'), peaksLayer, marker, zoomReset)
   const ticks = createNode('div'); ticks.className = 'ticks'
-  const tick1 = createNode('span'), tick2 = createNode('span'), tick3 = createNode('span')
-  ticks.append(tick1, tick2, tick3)
+  const tick1 = createNode('span'), tickMid1 = createNode('span'), tick2 = createNode('span'), tickMid2 = createNode('span'), tick3 = createNode('span')
+  tickMid1.className = 'tick-mid'; tick2.className = 'tick-context'; tickMid2.className = 'tick-mid'
+  ticks.append(tick1, tickMid1, tick2, tickMid2, tick3)
   const back = reg('button', 'back')
   const play = reg('button', 'play')
   const forward = reg('button', 'forward')
@@ -245,6 +247,7 @@ function createHarness(fetchImpl, opts = {}) {
     if (sel === '[data-range]') return rangeButtons
     if (sel === '[data-rank]') return rankButtons
     if (sel === '#summary button') return summary.children
+    if (sel === '.ticks .tick-mid') return [tickMid1, tickMid2]
     if (sel === 'i[data-icon]:empty') return []
     return []
   }
@@ -258,7 +261,7 @@ function createHarness(fetchImpl, opts = {}) {
     if (sel === '#highest b') return byId.get('highest').querySelector('b')
     if (sel === '#rank-filter input') return filterInput
     if (sel === '.ticks span') return tick1
-    if (sel === '.ticks span:nth-child(2)') return tick2
+    if (sel === '.ticks .tick-context' || sel === '.ticks span:nth-child(2)') return tick2
     if (sel === '.ticks span:last-child') return tick3
     if (sel === '#summary .pinned') return null
     if (sel === 'dialog[open]') return processDialog.open ? processDialog : null
@@ -288,18 +291,18 @@ function createHarness(fetchImpl, opts = {}) {
     DecompressionStream,
     AbortController,
     AbortSignal,
-    performance: { now: () => 1000 },
+    performance: { now: () => opts.now ? opts.now() : 1000 },
     innerWidth: 1280,
     innerHeight: 800,
     location: { search: '' },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     navigator: { clipboard: { writeText: async () => {} } },
-    matchMedia: () => ({ matches: true }),
+    matchMedia: () => ({ matches: opts.reducedMotion ?? true }),
     setTimeout: () => 1,
     clearTimeout() {},
     setInterval: () => 1,
-    requestAnimationFrame: cb => { cb(); return 1 },
-    cancelAnimationFrame() {},
+    requestAnimationFrame: opts.raf || (cb => { cb(1000); return 1 }),
+    cancelAnimationFrame: opts.cancelRaf || (() => {}),
     fetch: fetchImpl,
     document: {
       hidden: false,
@@ -343,9 +346,10 @@ function createHarness(fetchImpl, opts = {}) {
   }
   const api = vm.runInContext(`({
     poll, render, lock, resume, setFace, selectField, findPeaks, bucketMax, buildPeaksMenu, openProcessDetail, parts, formatMemoryBytes,
+    clock, getTimePrecision, setTimePrecision, zoomAround, resetZoom,
     getState: () => ({
       frames, visible, chosen, hover, paused, lockedSeq, lockedExpired,
-      connected, renderError, span, rank, valueField, orderBy,
+      connected, renderError, span, rank, valueField, orderBy, zoom,
       historyLimit, currentPeaks, colors: [...colors]
     }),
     setHover: v => { hover = v },
@@ -353,7 +357,7 @@ function createHarness(fetchImpl, opts = {}) {
     setRender: fn => { render = fn }
   })`, context)
 
-  return { context, api, byId, dial, rows, notice, body, wave, peaksLayer, peaksMenu, peaksToggle, rangeButtons, resources, processDialog }
+  return { context, api, byId, dial, rows, notice, body, wave, peaksLayer, peaksMenu, peaksToggle, zoomReset, rangeButtons, resources, processDialog }
 }
 
 function makeFrame(seq, sec, topList, cpu = 45) {
@@ -675,4 +679,75 @@ test('all non-percentage unit conversions work for disk, network, memory, temp a
 
   rateSettings.current.Temp = 'K'
   assert.deepEqual(Array.from(h.api.parts(27, 10)), ['300', 'K'])
+})
+
+test('millisecond clock precision and timeline zoom focus/reset work accurately', async () => {
+  const batch = Array.from({ length: 60 }, (_, i) => ({
+    ...makeFrame(i + 1, i + 1, [{ PID: 100, Created: '1', Name: 'app.exe', CPU: 20 + (i % 10) }], 20 + (i % 10)),
+    UnixMS: 1700000000342 + i * 1000,
+    IntervalNS: 1002e6
+  }))
+  const h = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: 60 }, Samples: batch } }
+  }))
+  await new Promise(r => setImmediate(r))
+
+  assert.equal(h.api.getTimePrecision(), 'ms')
+  assert.match(h.api.clock(batch[0]), /\.\d{3}$/)
+  h.api.setTimePrecision('s')
+  assert.equal(h.api.getTimePrecision(), 's')
+  assert.doesNotMatch(h.api.clock(batch[0]), /\.\d{3}$/)
+  h.api.setTimePrecision('ms')
+
+  // Zoom around midpoint shrinks visible window and reveals reset pill
+  assert.equal(h.api.getState().visible.length, 60)
+  assert.equal(h.zoomReset.hidden, true)
+  h.api.zoomAround(0.5, 0.4)
+  let st = h.api.getState()
+  assert.ok(st.zoom !== null)
+  assert.ok(st.visible.length < 30 && st.visible.length >= 10)
+  assert.equal(h.zoomReset.hidden, false)
+
+  // Reset restores full span
+  h.api.resetZoom()
+  st = h.api.getState()
+  assert.equal(st.zoom, null)
+  assert.equal(st.visible.length, 60)
+  assert.equal(h.zoomReset.hidden, true)
+})
+
+test('dial readout smoothly interpolates in live mode and snaps immediately when hovering', async () => {
+  let now = 1000
+  const rafQueue = []
+  let cancelled = 0
+  const queue = [
+    [makeFrame(1, 1, [{ PID: 10, Created: '1', Name: 'a.exe', CPU: 20 }], 20)],
+    [makeFrame(2, 2, [{ PID: 10, Created: '1', Name: 'a.exe', CPU: 60 }], 60)]
+  ]
+  const h = createHarness(async () => {
+    const batch = queue.shift() || []
+    return { ok: true, async json() { return { Started: 's1', Status: { Running: true, Sequence: batch[0]?.Sequence ?? 2 }, Samples: batch } } }
+  }, {
+    reducedMotion: false,
+    now: () => now,
+    raf: cb => { rafQueue.push(cb); return rafQueue.length },
+    cancelRaf: () => { cancelled++ }
+  })
+  await new Promise(r => setImmediate(r))
+  assert.equal(h.dial.querySelector('strong').textContent, '20.0')
+
+  // Second live sample starts smooth tween from 20.0 -> 60.0
+  await h.api.poll()
+  assert.equal(rafQueue.length, 1)
+  now = 1150
+  rafQueue.shift()(now) // halfway (~87.5% eased)
+  const midVal = parseFloat(h.dial.querySelector('strong').textContent)
+  assert.ok(midVal > 20 && midVal < 60, `expected intermediate dial value, got ${midVal}`)
+
+  // Hovering interrupts tween immediately and snaps directly to hovered frame
+  h.api.setHover(0)
+  h.api.render(true)
+  assert.ok(cancelled > 0)
+  assert.equal(h.dial.querySelector('strong').textContent, '20.0')
 })

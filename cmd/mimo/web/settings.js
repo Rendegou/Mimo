@@ -125,7 +125,23 @@ copyMCP.onclick=async()=>{
   }catch{settingsMessage('复制失败，请重试')}
 }
 
+const settingsTabs=[...settings.querySelectorAll('.settings-nav [role=tab]')]
+const settingsPanes=[...settings.querySelectorAll('.settings-pane')]
+function switchSettingsTab(name){
+  for(const tab of settingsTabs){
+    const active=tab.dataset.tab===name
+    tab.setAttribute('aria-selected',active)
+    if(active)$('#settings-section-title').textContent=tab.querySelector('span').textContent
+  }
+  for(const pane of settingsPanes){
+    pane.hidden=pane.dataset.pane!==name
+  }
+}
+settingsTabs.forEach(tab=>{tab.onclick=()=>switchSettingsTab(tab.dataset.tab)})
+switchSettingsTab('appearance')
+
 const rateButtons=settings.querySelectorAll('[data-rate]')
+const rateSelects=settings.querySelectorAll('[data-rate-select]')
 if(window.hostOS!=='windows'){
   settings.querySelectorAll('[data-windows-only]').forEach(el=>{el.hidden=true})
 }
@@ -135,6 +151,10 @@ function refreshUnits(busy=false){
       b.disabled=busy
       b.setAttribute('aria-pressed',b.value===rateSettings.current[group.dataset.rate])
     }
+  }
+  for(const sel of rateSelects){
+    sel.disabled=busy
+    sel.value=rateSettings.current[sel.dataset.rateSelect]??''
   }
 }
 async function setUnit(key,label){
@@ -158,17 +178,42 @@ if(window.rateSettings){
   for(const group of rateButtons){
     const key=group.dataset.rate
     const options=rateSettings[key]
-    if(!options){group.closest('.setting-line').hidden=true;continue}
+    if(!options){group.closest('.setting-row').hidden=true;continue}
     for(const unit of options){
       const b=document.createElement('button')
+      b.type='button'
       b.value=unit.Label
       b.textContent=b.value==='auto'?tr('自动'):b.value
       b.onclick=()=>setUnit(key,b.value)
       group.append(b)
     }
   }
+  for(const sel of rateSelects){
+    const key=sel.dataset.rateSelect
+    const options=rateSettings[key]
+    if(!options){sel.closest('.setting-row').hidden=true;continue}
+    for(const unit of options){
+      const opt=document.createElement('option')
+      opt.value=unit.Label
+      opt.textContent=opt.value==='auto'?tr('自动'):opt.value
+      sel.append(opt)
+    }
+    sel.onchange=()=>setUnit(key,sel.value)
+  }
   refreshUnits()
 }
+const precisionButtons=[...settings.querySelectorAll('#time-precision [data-precision]')]
+function refreshPrecision(){
+  const cur=typeof getTimePrecision==='function'?getTimePrecision():'ms'
+  precisionButtons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.precision===cur))
+}
+precisionButtons.forEach(b=>{
+  b.onclick=()=>{
+    if(typeof setTimePrecision==='function')setTimePrecision(b.dataset.precision)
+    refreshPrecision()
+  }
+})
+refreshPrecision()
 
 const updates=$('#updates'),updateAction=$('#update-action'),updateConfirm=$('#update-confirm')
 const updateStatus=$('#update-status')

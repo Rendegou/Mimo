@@ -21,12 +21,58 @@ const valid=Number.isFinite
 const percent=p=>p?.Valid?p.Value:null
 const resourceButtons=[]
 let frames=[],visible=[],index=0,span=Math.min(300,historyLimit),rank=watched.length?'watch':'cpu'
-let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100,currentPeaks=[]
+let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100,currentPeaks=[],zoom=null
 let lockedSeq=null,lockedFrame=null,lockedExpired=false
 let session='',connected=false,renderError=false,gpuSyncError=false
 const peaksLayer=wave.querySelector('.peaks-layer')
-const peaksToggle=$('#peaks-toggle'),peaksMenu=$('#peaks-menu')
+const peaksToggle=$('#peaks-toggle'),peaksMenu=$('#peaks-menu'),zoomReset=$('#zoom-reset')
 const processDialog=$('#process-detail')
+let timePrecision='ms'
+try{
+  const savedPrecision=localStorage.getItem('mimo.timePrecision')
+  if(savedPrecision==='s'||savedPrecision==='ms')timePrecision=savedPrecision
+}catch{}
+function getTimePrecision(){return timePrecision}
+function setTimePrecision(next){
+  if(next!=='s'&&next!=='ms'||next===timePrecision)return
+  timePrecision=next
+  try{localStorage.setItem('mimo.timePrecision',next)}catch{}
+  render(true)
+}
+function zoomAround(anchorRatio,factor){
+  if(frames.length<3)return
+  const last=frames.at(-1)
+  const full=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
+  if(full.length<3)return
+  const fullStart=full[0].ElapsedNS,fullEnd=full.at(-1).ElapsedNS
+  const fullDur=Math.max(1e9,fullEnd-fullStart)
+  const curStart=zoom?zoom.startNS:fullStart
+  const curEnd=zoom?zoom.endNS:fullEnd
+  const curDur=Math.max(1e9,curEnd-curStart)
+  const minDur=Math.min(fullDur,10e9)
+  const nextDur=Math.max(minDur,Math.min(fullDur,curDur*factor))
+  if(nextDur>=fullDur*0.97){
+    if(zoom){zoom=null;render(true)}
+    return
+  }
+  const ratio=Math.max(0,Math.min(1,anchorRatio))
+  const anchorNS=curStart+curDur*ratio
+  let nextStart=anchorNS-nextDur*ratio
+  let nextEnd=nextStart+nextDur
+  if(nextStart<fullStart){nextStart=fullStart;nextEnd=fullStart+nextDur}
+  if(nextEnd>fullEnd){nextEnd=fullEnd;nextStart=Math.max(fullStart,fullEnd-nextDur)}
+  zoom={startNS:nextStart,endNS:nextEnd}
+  render(true)
+}
+function resetZoom(){
+  if(!zoom)return
+  zoom=null
+  render(true)
+}
+if(zoomReset){
+  zoomReset.onpointerdown=e=>e.stopPropagation()
+  zoomReset.onclick=e=>{e.stopPropagation();resetZoom()}
+}
 document.querySelectorAll('[data-range]').forEach(b=>{
   const r=+b.dataset.range
   b.hidden=r>historyLimit
@@ -415,7 +461,7 @@ function chooseGPU(id){
   })
 }
 const selectedCard=r=>r?.GPUs?.find(a=>a.ID===gpuID)
-const gpuMenu=$('#gpu-menu'),gpuCaption=$('.ticks span:nth-child(2)')
+const gpuMenu=$('#gpu-menu'),gpuCaption=$('.ticks .tick-context')||$('.ticks span:nth-child(2)')
 const gpuButton=document.createElement('button')
 gpuButton.setAttribute('popovertarget','gpu-menu')
 gpuButton.id='gpu-picker'
@@ -484,7 +530,20 @@ function parts(n,i=index){
   return [n.toFixed(1),unit]
 }
 const format=(n,i)=>parts(n,i).join('')
-const clock=s=>time(s.UnixMS/1000)
+function formatClockMS(unixMS,precise){
+  const d=new Date(unixMS)
+  const base=d.toLocaleTimeString('en-GB',{hour12:false})
+  return precise?base+'.'+String(d.getMilliseconds()).padStart(3,'0'):base
+}
+const clock=(s,precise=timePrecision==='ms')=>formatClockMS(s.UnixMS,precise)
+function intervalLabel(s){
+  if(!s?.IntervalNS)return ''
+  const ms=Math.round(s.IntervalNS/1e6)
+  if(timePrecision==='ms'||s.Gap||ms<800||ms>1250){
+    return ms>=2000?'Δ'+(ms/1000).toFixed(2)+'s':'Δ'+ms+'ms'
+  }
+  return ''
+}
 function formatMemoryBytes(bytes){
   if(!valid(bytes))return '—'
   const selected=window.rateSettings?.Memory?.find(u=>u.Label===rateSettings.current.Memory)
@@ -806,6 +865,41 @@ async function showRows(s){
     ],{id:'reorder',duration:420,easing:'cubic-bezier(.22,.7,.28,1)'})
   }
 }
+const dialStrong=$('#dial strong')
+const dialTween={raf:0,value:null,metric:-1,unit:''}
+function paintDialDigits(digits,unit){
+  let suffix=dialStrong.querySelector('sub')
+  if(!suffix)suffix=document.createElement('sub')
+  suffix.textContent=unit
+  dialStrong.replaceChildren(digits,suffix)
+  dialStrong.style.fontSize=digits.length>6?'12cqw':''
+}
+function updateDialDigits(n,digits,unit,animate){
+  if(dialTween.raf){cancelAnimationFrame(dialTween.raf);dialTween.raf=0}
+  const canTween=animate&&valid(n)&&valid(dialTween.value)
+    &&dialTween.metric===index&&dialTween.unit===unit
+    &&digits!=='<0.01'&&Math.abs(n-dialTween.value)>1e-4
+    &&!matchMedia('(prefers-reduced-motion: reduce)').matches
+  dialTween.metric=index
+  dialTween.unit=unit
+  if(!canTween){
+    dialTween.value=valid(n)?n:null
+    paintDialDigits(digits,unit)
+    return
+  }
+  const from=dialTween.value,to=n,metricIndex=index,start=performance.now(),duration=300
+  const step=now=>{
+    const t=Math.min(1,Math.max(0,(now-start)/duration))
+    const eased=1-(1-t)**3
+    const current=t>=1?to:from+(to-from)*eased
+    dialTween.value=current
+    const [text,curUnit]=t>=1?[digits,unit]:parts(current,metricIndex)
+    paintDialDigits(curUnit===unit?text:digits,unit)
+    if(t<1)dialTween.raf=requestAnimationFrame(step)
+    else dialTween.raf=0
+  }
+  dialTween.raf=requestAnimationFrame(step)
+}
 function readout(){
   if(!visible.length)return
   const offRange=hover===null&&paused&&lockedExpired&&!!lockedFrame
@@ -823,10 +917,7 @@ function readout(){
   const values=top.map(p=>percent(p.CPU)??0)
   const segmentColors=top.map((_,i)=>colors[i]??otherColor)
   paintFace({values,cpu:n??0,colors:segmentColors},percentOfScale,index===0?null:index%5,false,colors)
-  const suffix=document.createElement('sub')
-  suffix.textContent=unit
-  $('#dial strong').replaceChildren(digits,suffix)
-  $('#dial strong').style.fontSize=digits.length>6?'12cqw':''
+  updateDialDigits(n,digits,unit,!paused&&hover===null&&!drag)
   $('#dial span').textContent=valid(n)?'':tr('不可用')
   const pos=offRange?0:at*100/Math.max(1,visible.length-1)
   const showAt=!offRange&&(paused||hover!==null)
@@ -857,9 +948,17 @@ function readout(){
   const bubble=$('#bubble')
   bubble.hidden=!paused && hover===null
   const rect=wave.getBoundingClientRect()
-  bubble.style.left=Math.max(49,Math.min(innerWidth-49,rect.left+rect.width*pos/100))+'px'
+  bubble.style.left=Math.max(76,Math.min(innerWidth-76,rect.left+rect.width*pos/100))+'px'
   bubble.style.top=Math.max(6,rect.top-32)+'px'
-  bubble.textContent=clock(s)
+  const delta=intervalLabel(s)
+  if(delta||s.Gap){
+    const main=document.createElement('span')
+    main.textContent=clock(s)
+    const meta=document.createElement('span')
+    meta.className='bubble-span'+(s.Gap?' bubble-gap':'')
+    meta.textContent=[delta,s.Gap?tr('缺口'):''].filter(Boolean).join(' · ')
+    bubble.replaceChildren(main,meta)
+  }else bubble.textContent=clock(s)
   const gpu=index===1||index===7||index===8
   let context=gpu?r?.GPUName:index===2&&r?.MemoryTotal?formatMemoryBytes(r.MemoryUsed)+' / '+formatMemoryBytes(r.MemoryTotal):''
   if(index===1&&gpuCards.length)context=gpuButton.textContent
@@ -874,7 +973,19 @@ function render(keepHover=false){
   if(!frames.length)return
   const hoverSeq=keepHover&&hover!==null?visible[hover]?.Sequence??null:null
   const last=frames.at(-1)
-  visible=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
+  const inSpan=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
+  if(zoom){
+    const sliced=inSpan.filter(f=>f.ElapsedNS>=zoom.startNS&&f.ElapsedNS<=zoom.endNS)
+    if(sliced.length>=2)visible=sliced
+    else{zoom=null;visible=inSpan}
+  }else visible=inSpan
+  if(zoomReset){
+    if(zoom&&visible.length>=2){
+      const sec=(visible.at(-1).ElapsedNS-visible[0].ElapsedNS)/1e9
+      zoomReset.textContent=tr('局部')+' '+(sec<60?sec.toFixed(1)+'s':agoLabel(sec).replace('−',''))+' · '+tr('重置')
+      zoomReset.hidden=false
+    }else zoomReset.hidden=true
+  }
   if(paused&&lockedSeq!==null){
     const found=visible.findIndex(f=>f.Sequence===lockedSeq)
     if(found>=0){
@@ -912,8 +1023,14 @@ function render(keepHover=false){
   $('#title').textContent=resources[index][0]
   const pageTitle='Mimo · '+resources[index][0]
   if(document.title!==pageTitle)document.title=pageTitle
-  $('.ticks span').textContent=agoLabel((last.ElapsedNS-visible[0].ElapsedNS)/1e9)
-  $('.ticks span:last-child').textContent='0'
+  const tickPrecise=timePrecision==='ms'&&zoom!==null&&(visible.at(-1).ElapsedNS-visible[0].ElapsedNS)<=60e9
+  $('.ticks span').textContent=clock(visible[0],tickPrecise)
+  $('.ticks span:last-child').textContent=clock(visible.at(-1),tickPrecise)
+  const midTicks=document.querySelectorAll('.ticks .tick-mid')
+  if(midTicks.length===2&&visible.length>=4){
+    midTicks[0].textContent=clock(visible[Math.floor((visible.length-1)*0.25)],tickPrecise)
+    midTicks[1].textContent=clock(visible[Math.floor((visible.length-1)*0.75)],tickPrecise)
+  }else midTicks.forEach(el=>{el.textContent=''})
   $('#average b').textContent=data.length?format(avg(data)):'—'
   $('#highest b').textContent=format(maximum)
   $('#highest').disabled=peak<0
@@ -943,6 +1060,7 @@ function lock(at){
 }
 function resume(){
   paused=false
+  zoom=null
   lockedSeq=null
   lockedFrame=null
   lockedExpired=false
@@ -997,6 +1115,20 @@ wave.onpointerleave=()=>{if(!drag){
   readout()
   if(previewed){previewed=false;refreshRows()}
 }}
+wave.onwheel=e=>{
+  if(frames.length<3)return
+  e.preventDefault()
+  const rect=wave.getBoundingClientRect()
+  const ratio=(e.clientX-rect.left)/Math.max(1,rect.width)
+  zoomAround(ratio,e.deltaY<0?0.65:1.5)
+}
+wave.ondblclick=e=>{
+  if(zoom){resetZoom();return}
+  const rect=wave.getBoundingClientRect()
+  const ratio=(e.clientX-rect.left)/Math.max(1,rect.width)
+  const fullDur=Math.max(1e9,(visible.at(-1)?.ElapsedNS??0)-(visible[0]?.ElapsedNS??0))
+  zoomAround(ratio,Math.min(0.5,30e9/fullDur))
+}
 wave.onkeydown=e=>{
   if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
     e.preventDefault()
@@ -1004,6 +1136,15 @@ wave.onkeydown=e=>{
       ?({ArrowLeft:0,ArrowRight:0,Home:0,End:visible.length-1})[e.key]
       :({ArrowLeft:chosen-1,ArrowRight:chosen+1,Home:0,End:visible.length-1})[e.key]
     lock(next)
+  }else if(e.key==='+'||e.key==='='){
+    e.preventDefault()
+    zoomAround((hover??chosen)/Math.max(1,visible.length-1),0.65)
+  }else if(e.key==='-'||e.key==='_'){
+    e.preventDefault()
+    zoomAround((hover??chosen)/Math.max(1,visible.length-1),1.5)
+  }else if(e.key==='0'&&zoom){
+    e.preventDefault()
+    resetZoom()
   }
 }
 $('#play').onclick=()=>paused?resume():lock(chosen)
@@ -1013,6 +1154,7 @@ faceButtons.forEach(b=>b.onclick=()=>{setFace(b.dataset.face);readout()})
 document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>{rank=b.dataset.rank;resetSort();if(rank==='quality')resetFilter();render()})
 document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
   span=+b.dataset.range
+  zoom=null
   render()
 })
 $('#export').onclick=async()=>{
@@ -1040,10 +1182,8 @@ function finishBoot(){
   finishing=true
   clearTimeout(bootTimeout)
   const loader=$('#loader')
-  setTimeout(()=>{
-    loader.classList.add('ready')
-    setTimeout(()=>loader.remove(),200)
-  },Math.max(0,660-(performance.now()-bootTime)))
+  loader.classList.add('ready')
+  setTimeout(()=>loader.remove(),180)
 }
 const bootTimeout=setTimeout(finishBoot,4000)
 async function poll(){

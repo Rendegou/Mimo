@@ -226,5 +226,22 @@
   "当前权限不足，无法读取命令行参数。": "Insufficient permissions to read command-line arguments.",
   "无法读取进程详情，请稍后重试": "Could not load process details. Try again shortly.",
   "进程已退出或可执行文件不存在": "Process has exited or the executable no longer exists.",
-  "无法打开文件位置": "Could not reveal file location."
+  "无法打开文件位置": "Could not reveal file location.",
+  "设置分类": "Settings sections",
+  "单位与时间": "Units & time",
+  "系统": "System",
+  "主题模式": "Theme mode",
+  "主题配色": "Color palette",
+  "读写速率与进程 I/O": "Read/write throughput and process I/O",
+  "上下行与进程流量": "Download/upload and per-process traffic",
+  "整机容量与进程占用": "System memory and process usage",
+  "显卡与热区温度": "GPU and thermal zone temperatures",
+  "CPU 与显卡功耗": "CPU and GPU power draw",
+  "时间精度": "Time precision",
+  "气泡、峰值与时间轴显示精度": "Precision for tooltips, peaks and axis ticks",
+  "秒": "Seconds",
+  "毫秒": "Milliseconds",
+  "缺口": "Gap",
+  "局部": "Zoom",
+  "重置": "Reset"
 }

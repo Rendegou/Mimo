@@ -7,7 +7,7 @@
 #dial{width:100%;max-width:min(28vh,258px);position:relative;justify-self:center;container-type:inline-size}
 #dial>svg{width:100%;display:block;fill:none;stroke-linecap:round;overflow:visible}
 #dial>div{position:absolute;left:0;right:0;top:51%;transform:translateY(-50%);text-align:center}
-#dial strong{display:block;font-size:23cqw;font-weight:550;line-height:1.1;letter-spacing:-.045em}
+#dial strong{display:block;font-size:23cqw;font-weight:550;line-height:1.1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 #dial sub{color:var(--muted);font-size:.46em;margin-left:4px}
 #dial span{position:absolute;left:0;right:0;top:118%;font-size:clamp(10px,5.8cqw,14px);color:var(--muted)}
 #dial[data-face=needle]>div{top:81%}
@@ -55,6 +55,6 @@
   #summary .metric-tip small{font-size:10px}
 }
 @media(prefers-reduced-motion:no-preference){
-  #dial .progress,#dial .hand,#dial .bead,#dial g circle{transition:stroke-dashoffset .35s ease-out,stroke-dasharray .35s ease-out,transform .35s ease-out}
+  #dial .progress,#dial .hand,#dial .bead,#dial g circle{transition:stroke-dashoffset .32s cubic-bezier(.2,.8,.22,1),stroke-dasharray .32s cubic-bezier(.2,.8,.22,1),transform .32s cubic-bezier(.2,.8,.22,1)}
   .instrument:has(.timeline:hover) #dial *,body:has(.strip:hover) #dial *,body.locked #dial *{transition:none}
 }

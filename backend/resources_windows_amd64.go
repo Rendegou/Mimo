@@ -129,3 +129,9 @@ func (d *Dashboard) AttachRelay(r *monitor.NetworkRelay) bool {
 	defer d.sensorMu.Unlock()
 	return d.sensors != nil && d.sensors.AttachRelay(r)
 }
+
+func (d *Dashboard) CanAuthorizeNetwork() bool {
+	d.sensorMu.Lock()
+	defer d.sensorMu.Unlock()
+	return d.sensors != nil && d.sensors.CanAuthorizeNetwork()
+}

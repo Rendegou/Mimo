@@ -17,8 +17,7 @@ func init() {
 				return
 			}
 			defer pending.Store(false)
-			frames := d.Recent(1)
-			if len(frames) == 0 || frames[len(frames)-1].Resources == nil || frames[len(frames)-1].Resources.NetworkState != "denied" {
+			if !d.CanAuthorizeNetwork() {
 				w.WriteHeader(409)
 				return
 			}
