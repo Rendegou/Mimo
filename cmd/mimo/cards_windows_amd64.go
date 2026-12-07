@@ -21,19 +21,6 @@ func number(v *float64, unit string) string {
 	}
 	return fmt.Sprintf("%.1f%s", *v, unit)
 }
-func rate(v *float64) string {
-	if v == nil {
-		return "—"
-	}
-	n := *v
-	for _, unit := range []string{"B/s", "KiB/s", "MiB/s", "GiB/s"} {
-		if n < 1024 || unit == "GiB/s" {
-			return fmt.Sprintf("%.1f %s", n, unit)
-		}
-		n /= 1024
-	}
-	return "—"
-}
 func makeCards(frames []backend.ResourceFrame) []statusCard {
 	gpuID, _ := dashboardGPU.resolve(latestCards(frames))
 	return cardsForGPU(frames, gpuID)
@@ -143,12 +130,15 @@ func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 		}
 		cards[3].secondary = tr("GPU 使用率")
 		cards[3].details = [3][2]string{{name, ""}, {tr("温度"), number(temp, " °C")}, {tr("功耗"), number(power, " W")}}
-		cards[4].primary = rate(r.ReadBPS)
+		units := dashboardUnits.get()
+		disk, _ := findUnit(diskUnits, units.Disk)
+		network, _ := findUnit(networkUnits, units.Network)
+		cards[4].primary = disk.formatRate(r.ReadBPS)
 		cards[4].secondary = tr("读取")
-		cards[4].details = [3][2]string{{tr("写入"), rate(r.WriteBPS)}, {tr("读取峰值"), rate(peaks[0])}, {tr("写入峰值"), rate(peaks[1])}}
-		cards[5].primary = rate(r.ReceiveBPS)
+		cards[4].details = [3][2]string{{tr("写入"), disk.formatRate(r.WriteBPS)}, {tr("读取峰值"), disk.formatRate(peaks[0])}, {tr("写入峰值"), disk.formatRate(peaks[1])}}
+		cards[5].primary = network.formatRate(r.ReceiveBPS)
 		cards[5].secondary = tr("下载")
-		cards[5].details = [3][2]string{{tr("上传"), rate(r.SendBPS)}, {tr("下载峰值"), rate(peaks[2])}, {tr("上传峰值"), rate(peaks[3])}}
+		cards[5].details = [3][2]string{{tr("上传"), network.formatRate(r.SendBPS)}, {tr("下载峰值"), network.formatRate(peaks[2])}, {tr("上传峰值"), network.formatRate(peaks[3])}}
 	}
 	for i := 1; i < len(cards); i++ {
 		cards[i].summary = cards[i].primary

@@ -123,3 +123,39 @@ copyMCP.onclick=async()=>{
     setTimeout(()=>copyMCP.textContent=tr('复制配置'),1800)
   }catch{settingsMessage('复制失败，请重试')}
 }
+
+const rateButtons=settings.querySelectorAll('[data-rate]')
+function refreshUnits(busy=false){
+  for(const group of rateButtons){
+    for(const b of group.children){
+      b.disabled=busy
+      b.setAttribute('aria-pressed',b.value===rateSettings.current[group.dataset.rate])
+    }
+  }
+}
+async function setUnit(key,label){
+  if(rateSettings.current[key]===label)return
+  const next={...rateSettings.current,[key]:label}
+  refreshUnits(true)
+  settingsMessage('')
+  try{
+    const response=await fetch('/api/units',{method:'POST',headers:{'X-Mimo-Disk':next.Disk,'X-Mimo-Network':next.Network}})
+    if(!response.ok)throw Error()
+    rateSettings.current=next
+    render()
+  }catch{settingsMessage('单位设置保存失败，请重试')}
+  finally{refreshUnits()}
+}
+if(window.rateSettings){
+  for(const group of rateButtons){
+    const key=group.dataset.rate
+    for(const unit of rateSettings[key]){
+      const b=document.createElement('button')
+      b.value=unit.Label
+      b.textContent=b.value==='auto'?tr('自动'):b.value
+      b.onclick=()=>setUnit(key,b.value)
+      group.append(b)
+    }
+  }
+  refreshUnits()
+}

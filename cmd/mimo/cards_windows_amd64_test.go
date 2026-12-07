@@ -65,3 +65,13 @@ func TestDeckUsesSelectedAdapter(t *testing.T) {
 		t.Fatal(g)
 	}
 }
+func TestTrayRateUnits(t *testing.T) {
+	old := dashboardUnits.current
+	defer func() { dashboardUnits.current = old }()
+	dashboardUnits.current = rateUnits{"MB/s", "Mbps"}
+	v := 1e6
+	cards := makeCards([]backend.ResourceFrame{{Resources: &monitor.ResourceSample{ReadBPS: &v, ReceiveBPS: &v, SendBPS: &v}}})
+	if cards[4].primary != "1.00 MB/s" || cards[5].primary != "8.00 Mbps" || cards[5].details[2][1] != "8.00 Mbps" || cards[5].values[0] != 2e6 {
+		t.Fatal(cards[4], cards[5])
+	}
+}

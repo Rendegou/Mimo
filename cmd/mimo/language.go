@@ -44,6 +44,8 @@ func registerLanguage(mux *http.ServeMux) {
 		} else {
 			w.Write([]byte("{}"))
 		}
+		w.Write([]byte(";window.rateSettings="))
+		json.NewEncoder(w).Encode(map[string]any{"current": dashboardUnits.get(), "Disk": diskUnits, "Network": networkUnits})
 	})
 	mux.HandleFunc("POST /api/language", func(w http.ResponseWriter, r *http.Request) {
 		lang := r.Header.Get("X-Language")

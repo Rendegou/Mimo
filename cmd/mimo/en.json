@@ -1,4 +1,8 @@
 {
+  "磁盘单位": "Disk units",
+  "网络单位": "Network units",
+  "自动": "Auto",
+  "单位设置保存失败，请重试": "Could not save units. Try again.",
   "资源": "Resources",
   "表盘样式": "Gauge style",
   "弧光": "Arc",

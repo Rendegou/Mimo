@@ -1,5 +1,6 @@
 <p align="center"><img src="cmd/mimo/web/mimo.png" width="80" alt="Mimo"></p>
 <h1 align="center">Mimo</h1>
+<p align="center">简体中文 · <a href="README.en.md">English</a></p>
 <p align="center">刚才电脑卡了一下，哪个进程在忙？</p>
 <p align="center"><a href="#下载与启动">下载与启动</a> · <a href="#回看一次卡顿">回看一次卡顿</a> · <a href="#本机-mcp-接入">AI 接入</a> · <a href="#从源码构建">从源码构建</a></p>
 
@@ -23,7 +24,7 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 
 **Windows 首次启动** 后看右下角通知区域，包括折叠的图标。单击 Mimo，滚轮切换资源卡片，点击中间卡片打开仪表盘。关掉主窗口后继续采样，右键托盘图标选择退出才会停止。macOS 和 Linux 直接打开仪表盘，关窗退出。
 
-**更新与移除**　Windows 版免安装。退出后替换 EXE 即可更新。删除前如已开启自启动或 MCP，请先在设置中关闭，再退出并删除 EXE。语言偏好、WebView 缓存和关注列表可留在当前用户目录。移动 EXE 前请关闭自启动，在新位置重新开启。
+**更新与移除**　Windows 版免安装。退出后替换 EXE 即可更新。删除前如已开启自启动或 MCP，请先在设置中关闭，再退出并删除 EXE。语言与单位偏好、WebView 缓存和关注列表可留在当前用户目录。移动 EXE 前请关闭自启动，在新位置重新开启。
 
 ## 回看一次卡顿
 
@@ -50,6 +51,12 @@ Mimo 是一款桌面资源监控工具。运行期间每秒采样一次，在内
 - **内存和 I/O**　同名进程的工作集或 RSS 求和可能重复计算共享页。线程共享进程内存。Windows 的进程 I/O 包含非磁盘读写，Linux 读取 `/proc/<pid>/io`，macOS 使用 `proc_pid_rusage`。这些计数与物理磁盘吞吐量口径不同。
 
 侧栏底部可切换简体中文和 English。齿轮设置提供浅色、深色、跟随系统和五套配色。登录自启动默认关闭，开启后仅对当前用户生效。
+
+### 速率单位
+
+在齿轮设置里分别选择磁盘和网络单位。默认「自动」按 1024 进位。磁盘可固定为 KB/s、MB/s、KiB/s 或 MiB/s，网络可固定为 MB/s、MiB/s、Mbps 或 Gbps。主窗口、进程榜和 Windows 托盘共用设置，重启后保留。导出和 MCP 仍使用原始字节速率。
+
+对比宽带套餐用 Mbps，对比文件下载速度用 MB/s。例如 100 Mbps 相当于 12.5 MB/s，约 11.92 MiB/s。
 
 ## 本机 MCP 接入
 
@@ -88,6 +95,11 @@ macOS 需 Xcode 命令行工具。Linux 需 GTK 4、WebKitGTK 6.0 和 X11 开发
 | [采集核心](internal/monitor) · [跨平台后端](backend) | 系统计数器、时间序列、进程归因和订阅接口 |
 | [文档索引](docs/README.md) · [性能复测](docs/measurement.md) | 命令行工具、测量口径、历史测试和交互原型 |
 | [贡献指南](CONTRIBUTING.md) · [问题反馈](https://github.com/Rendegou/threadsmonitor/issues/new/choose) | 本地验证、提交说明和问题复现 |
+
+## 贡献者
+
+- [Rendegou](https://github.com/Rendegou) · 项目发起、产品设计与维护
+- [OpenAI Codex](https://openai.com/codex/) · AI 辅助开发、测试与文档编写
 
 ## 设计与致谢
 

@@ -45,6 +45,7 @@ func main() {
 
 	started := strconv.FormatInt(time.Now().UnixNano(), 10)
 	mux := http.NewServeMux()
+	dashboardUnits.register(mux, languageFile)
 	registerLanguage(mux)
 	dashboardGPU.register(mux, d)
 	registerStartup(mux)

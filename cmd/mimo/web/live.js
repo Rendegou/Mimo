@@ -153,6 +153,12 @@ function parts(n,i=index){
   if(!valid(n)) return ['—','']
   const unit=resources[i][3]
   if(unit==='B/s'){
+    const key=i===5||i===6?'Network':'Disk'
+    const selected=window.rateSettings?.[key].find(u=>u.Label===rateSettings.current[key])
+    if(selected?.Divisor){
+      const value=n/selected.Divisor
+      return [value>0&&value<0.01?'<0.01':value.toFixed(value>=1000||!value?0:value>=10?1:2),selected.Label]
+    }
     const level=Math.min(3,Math.floor(Math.log(Math.max(n,1))/Math.log(1024)))
     const value=n/1024**level
     return [value.toFixed(value>=100||!level?0:1),['B/s','KiB/s','MiB/s','GiB/s'][level]]
@@ -429,7 +435,7 @@ async function showRows(s){
     if(!valid(v))result.textContent=row.Count===0?tr('已退出'):memoryRows()&&row.TID?tr('进程共享'):'—'
     else if(memoryRows())result.textContent=v.toFixed(1)+' MiB'
     else if(valueField==='ThreadCount')result.textContent=v.toLocaleString()
-    else if(['IORead','IOWrite','Download','Upload'].includes(valueField))result.textContent=parts(v,3).join(' ')
+    else if(['IORead','IOWrite','Download','Upload'].includes(valueField))result.textContent=parts(v,valueField==='Download'||valueField==='Upload'?5:3).join(' ')
     else result.textContent=v.toFixed(row.TID?3:2)+'%'
     return {item,y:old?.y}
   })
@@ -460,7 +466,10 @@ function readout(){
   dial.dataset.wide=unit!=='%'
   const values=s.Top.map(p=>percent(p.CPU)??0)
   paintFace({values,cpu:n??0},percentOfScale,index===0?null:index%5,false,colors)
-  $('#dial strong').innerHTML=digits+'<sub>'+unit+'</sub>'
+  const suffix=document.createElement('sub')
+  suffix.textContent=unit
+  $('#dial strong').replaceChildren(digits,suffix)
+  $('#dial strong').style.fontSize=digits.length>6?'12cqw':''
   $('#dial span').textContent=valid(n)?'':tr('不可用')
   resourceButtons.forEach((b,i)=>b.querySelector('b').textContent=format(getValue(s,i),i))
   $('#processes b').textContent=s.ProcessesUnavailable?'—':s.Processes

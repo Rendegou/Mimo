@@ -74,3 +74,10 @@ html[data-theme=light]:has(.live),html[data-theme=light] body.live{
 #gpu-menu button[aria-pressed=true]:after{content:'✓';color:var(--accent)}
 #gpu-picker:hover,#gpu-menu button:hover{background:var(--rail-color);color:var(--ink)}
 @media(prefers-reduced-motion:no-preference){#gpu-menu:popover-open{animation:unfold .18s ease-out}}
+.rate-settings{display:grid;gap:12px}
+.rate-settings .setting-line{gap:6px;flex-wrap:wrap}
+[data-rate]{display:flex;background:var(--hover);border-radius:9px;padding:3px;width:286px;max-width:100%}
+[data-rate] button{flex:1;justify-content:center;font-size:12px;line-height:26px;padding:0 3px;border-radius:7px;color:var(--muted);white-space:nowrap}
+[data-rate] button:hover{color:var(--ink)}
+[data-rate] button[aria-pressed=true]{background:var(--surface);color:var(--accent);box-shadow:0 1px 4px #0002;font-weight:600}
+@media(prefers-reduced-motion:no-preference){[data-rate] button{transition:background .16s,color .16s,box-shadow .16s}}
