@@ -165,5 +165,6 @@
   "此时未采集进程数据": "No process data recorded at this time",
   "返回实时": "Resume live monitoring",
   "各显卡中最忙的进程引擎": "Busiest engine per process across all GPUs",
-  "按进程统计 TCP 和 UDP，包含本机通信": "TCP and UDP per process, including loopback"
+  "按进程统计 TCP 和 UDP，包含本机通信": "TCP and UDP per process, including loopback",
+  "全部显卡 · 最忙引擎": "All GPUs · Busiest engine"
 }

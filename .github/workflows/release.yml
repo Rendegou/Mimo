@@ -21,6 +21,8 @@ jobs:
           go-version-file: go.mod
       - run: go mod verify
       - name: Verify native network attribution
+        env:
+          MIMO_NETWORK_TEST: "1"
         run: go test -count=1 -v -run "^TestNetworkTrace$" .
       - run: go test -count=1 ./...
       - run: go vet ./...

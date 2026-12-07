@@ -88,10 +88,12 @@ function metricCards(series){
 }
 mountIcons()
 setFace(face)
+let allEngines=false
 const getValue=(s,i=index)=>{
   const key=resources[i][2]
   if(key==='cpu') return percent(s.Host)
   const r=s.Resources
+  if(key==='GPUPercent'&&allEngines)return r?.GPUBusiest??null
   if(key==='memory') return r?.MemoryTotal?100*r.MemoryUsed/r.MemoryTotal:null
   return r?.[key]??null
 }
@@ -402,6 +404,7 @@ function readout(){
   bubble.textContent=clock(s)
   const gpu=index===1||index===7||index===8
   let context=gpu?r?.GPUName:index===2&&r?.MemoryTotal?gib(r.MemoryUsed)+' / '+gib(r.MemoryTotal):''
+  if(index===1&&allEngines)context=tr('全部显卡 · 最忙引擎')
   if(index===9) context='CPU Package 0'
   if(index===10) context=tr('ACPI 最高热区')
   if(resources[index][3]==='B/s'||index>=7) context=(context?context+' · ':'')+tr('满刻度 ')+format(scale)
@@ -413,6 +416,7 @@ function render(){
   visible=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
   chosen=paused?Math.min(chosen,visible.length-1):visible.length-1
   hover=null
+  allEngines=index===1&&visible.some(f=>valid(f.Resources?.GPUBusiest))
   const series=visible.map(f=>getValue(f))
   const data=series.filter(valid)
   const maximum=Math.max(...data)
@@ -555,7 +559,11 @@ async function poll(){
   try{
     const after=frames.at(-1)?.Sequence??0
     const targets=watched
-    const res=await fetch('/api/samples?after='+after+'&detail='+detailMetric(),{signal:AbortSignal.timeout(4000),
+    const params=new URLSearchParams({after})
+    const detail=detailMetric()
+    if(detail)params.append('detail',detail)
+    if(index===1&&detail!=='GPUProcess'&&window.hostOS==='windows')params.append('detail','GPUProcess')
+    const res=await fetch('/api/samples?'+params,{signal:AbortSignal.timeout(4000),
       ...(targets.length?{method:'POST',body:JSON.stringify(targets)}:{})})
     if(!res.ok)throw Error()
     const {Started,Status:status,Samples:batch,Watch}=await res.json()

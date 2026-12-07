@@ -2,8 +2,10 @@ package monitor
 
 import (
 	"errors"
-	"net"
+	"io"
+	"net/http"
 	"os"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -18,32 +20,38 @@ func TestTraceLayout(t *testing.T) {
 	}
 }
 func TestNetworkTrace(t *testing.T) {
-	if testing.Short() {
+	if testing.Short() || os.Getenv("MIMO_NETWORK_TEST") == "" {
 		t.Skip("native ETW")
 	}
 	var n networkTrace
+	original := netCallback
+	var mu sync.Mutex
+	counts := map[uint16]int{}
+	netCallback = syscall.NewCallback(func(e *traceEvent) uintptr {
+		mu.Lock()
+		counts[e.ID]++
+		mu.Unlock()
+		return networkEvent(e)
+	})
+	defer func() { netCallback = original }()
 	if err := n.start(); err != nil {
 		if errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
-			t.Skip(err)
+			t.Fatal(err)
 		}
 		t.Fatal(err)
 	}
 	defer n.stop()
-	addr := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}
-	c, e := net.ListenUDP("udp4", addr)
-	if e != nil {
-		t.Fatal(e)
+	// A real external connection is required: Windows can short-circuit loopback.
+	client := http.Client{Timeout: 12 * time.Second}
+	time.Sleep(400 * time.Millisecond)
+	resp, err := client.Get("https://github.com/robots.txt")
+	if err != nil {
+		t.Fatal(err)
 	}
-	defer c.Close()
-	buf := make([]byte, 1024)
-	c.SetDeadline(time.Now().Add(2 * time.Second))
-	for i := 0; i < 8; i++ {
-		if _, e = c.WriteToUDP(buf, c.LocalAddr().(*net.UDPAddr)); e != nil {
-			t.Fatal(e)
-		}
-		if _, _, e = c.ReadFromUDP(buf); e != nil {
-			t.Fatal(e)
-		}
+	_, err = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
 	}
 	var totals traffic
 	data := make(map[uint32]traffic)
@@ -54,9 +62,12 @@ func TestNetworkTrace(t *testing.T) {
 			totals.tx += v.tx
 			totals.rx += v.rx
 		}
-		if totals.tx >= 8192 && totals.rx >= 8192 {
+		if totals.tx > 0 && totals.rx > 0 {
+			t.Logf("matched PID %d: sent %d B, received %d B", os.Getpid(), totals.tx, totals.rx)
 			return
 		}
 	}
-	t.Fatalf("no matching traffic %+v, pids=%d", totals, len(data))
+	mu.Lock()
+	defer mu.Unlock()
+	t.Fatalf("no matching traffic %+v, pids=%d, IDs=%v, lost=%d", totals, len(data), counts, n.lost)
 }

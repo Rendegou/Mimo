@@ -13,6 +13,7 @@ type ProcessMetric struct {
 }
 
 type ResourceSample struct {
+	GPUBusiest                             *float64        `json:",omitempty"`
 	GPUProcessTop, DownloadTop, UploadTop  []ProcessMetric `json:",omitempty"`
 	GPUState, NetworkState                 string          `json:",omitempty"`
 	ThreadCountTop, IOReadTop, IOWriteTop  []ProcessMetric

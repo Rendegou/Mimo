@@ -57,7 +57,7 @@ func main() {
 			}
 		}
 		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
-		if detail := r.URL.Query().Get("detail"); detail != "" {
+		for _, detail := range r.URL.Query()["detail"] {
 			d.RequestDetail(detail)
 		}
 		status, frames := d.Since(after)

@@ -76,6 +76,7 @@ func (r *ResourceSampler) collectDetail(s *ResourceSample, now time.Time) {
 			}
 		}
 		if current != nil && r.threadTotal > 0 {
+			s.GPUBusiest = current
 			s.GPUState = "ready"
 			d.gpuValid = true
 			for pid, v := range d.engines {
