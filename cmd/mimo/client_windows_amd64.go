@@ -34,10 +34,16 @@ func desktop(ctx context.Context, stop context.CancelFunc, d *backend.Dashboard,
 			}
 		}
 	}
+	// Keep executable updates off the optional HTTP preview server.
+	desktopRoutes := http.NewServeMux()
+	desktopRoutes.Handle("/", mux)
+	updater := &windowsUpdate{client: releaseClient(), quit: stop, lifetime: ctx}
+	desktopRoutes.Handle("/api/update", updater)
+	defer updater.cleanup()
 	app := application.New(application.Options{
 		Name:       "Mimo",
 		Icon:       appIcon,
-		Assets:     application.AssetOptions{Handler: mux},
+		Assets:     application.AssetOptions{Handler: desktopRoutes},
 		Windows:    application.WindowsOptions{WebviewUserDataPath: profile, DisableQuitOnLastWindowClosed: true},
 		OnShutdown: stop,
 	})

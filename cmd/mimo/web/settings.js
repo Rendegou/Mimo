@@ -80,6 +80,7 @@ $('#open-settings').onclick=()=>{
   settings.showModal()
   syncStartup()
   syncMCP()
+  if(document.body.classList.contains('desktop'))runUpdate('status')
 }
 $('#settings-close').onclick=()=>settings.close()
 settings.onclick=e=>{
@@ -159,3 +160,41 @@ if(window.rateSettings){
   }
   refreshUnits()
 }
+
+const updates=$('#updates'),updateAction=$('#update-action'),updateConfirm=$('#update-confirm')
+const updateStatus=$('#update-status')
+let updateBusy=false,updateTag=''
+async function runUpdate(action){
+  if(updateBusy)return
+  updateBusy=true
+  updates.querySelectorAll('button').forEach(b=>b.disabled=true)
+  const pending={check:'正在检查更新…',download:'正在下载并校验…',restart:'正在重启…'}
+  if(pending[action])updateStatus.textContent=tr(pending[action])
+  try{
+    const headers={'X-Mimo-Update':action}
+    if(action==='restart')headers['X-Mimo-Confirm']=updateTag
+    const res=await fetch('/api/update',{method:'POST',headers})
+    if(!res.ok)throw Error()
+    const {state,version,tag,size,ready}=await res.json()
+    updates.hidden=false
+    updateTag=tag
+    $('#build-version').textContent=version==='dev'?tr('开发版'):version
+    const messages={idle:'仅手动检查',empty:'暂无正式版本',latest:'已是最新版本',ready:'校验通过',invalid:'更新包校验失败，已停止更新',restarting:'正在重启…'}
+    const errors={check:'检查失败，请稍后重试',download:'下载失败，请检查网络和目录权限',restart:'替换失败，请检查目录权限'}
+    updateStatus.textContent=state==='available'?tag+' · '+(size/1048576).toFixed(1)+' MiB':
+      state==='ready'?tag+' · '+tr(messages.ready):tr(messages[state]||errors[action]||'更新失败，请重试')
+    updateConfirm.hidden=!ready
+    updateAction.hidden=ready||state==='restarting'
+    updateAction.textContent=tr(tag?'下载更新':'检查更新')
+    if(ready)updateConfirm.scrollIntoView({block:'nearest'})
+  }catch{
+    updates.hidden=false
+    updateStatus.textContent=tr('更新失败，请重试')
+  }finally{
+    updateBusy=false
+    updates.querySelectorAll('button').forEach(b=>b.disabled=false)
+  }
+}
+updateAction.onclick=()=>runUpdate(updateTag?'download':'check')
+$('#update-restart').onclick=()=>runUpdate('restart')
+$('#update-cancel').onclick=()=>runUpdate('cancel')

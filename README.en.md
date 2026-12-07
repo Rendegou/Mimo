@@ -32,7 +32,9 @@ Check [Releases](https://github.com/Rendegou/Mimo/releases) first. If no release
 
 **Upgrading from ThreadsMonitor**. Quit the old version from the tray first. Mimo migrates the legacy preferences, GPU selection and MCP key on first launch. On Windows, WebView data moves to `%APPDATA%\Mimo\WebView`, preserving the watch list. An existing Mimo configuration takes precedence. On first run, Mimo updates its previous Windows login entry to use background mode.
 
-**Update or remove** the portable Windows app by quitting and replacing or deleting the EXE. Disable launch at login before moving it, then enable it again at the new location. Before removing Mimo, switch off launch at login and MCP if enabled. Preferences, WebView cache and watch lists may remain in your user profile.
+**In-app updates (Windows x64)**. Select **Check for updates** in Settings, then **Download update**. Mimo contacts this repository's GitHub Releases only on request and verifies the stable EXE's size, SHA-256 and architecture. Cancel or confirm a restart. Restarting clears the five-minute history and keeps settings and watches. The folder must be writable. The previous EXE remains alongside it as `.mimo-update-*.tmp.bak`. Verification relies on GitHub's digest without an independent code signature. Development builds can switch to a stable release. Stable builds only accept newer versions.
+
+**Manual updates and removal**. Quit the portable Windows app and replace or delete the EXE. Disable launch at login before moving it, then enable it again at the new location. Before removing Mimo, switch off launch at login and MCP if enabled. Preferences, WebView cache and watch lists may remain in your user profile.
 
 ## Replay a spike
 

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"golang.org/x/sys/windows"
 	"log"
 	"os"
 )
+
+var previousPID = flag.Uint("wait-for-update", 0, "internal update handoff")
 
 // An auto-reset event doubles as a session-local single-instance lock. A
 // second launch can signal even while the first is still starting up.
@@ -15,6 +18,11 @@ type desktopLaunch struct {
 }
 
 func claimLaunch(background bool, port uint) (*desktopLaunch, error) {
+	if *previousPID != 0 {
+		if err := waitForUpdate(uint32(*previousPID)); err != nil {
+			return nil, err
+		}
+	}
 	// An explicit preview port is a separate development session.
 	name := fmt.Sprintf("Local\\Mimo.Dashboard.%d", port)
 	return claimEvent(name, background)

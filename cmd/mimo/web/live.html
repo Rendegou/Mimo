@@ -151,6 +151,16 @@
     <button id="mcp" role="switch" aria-checked="false" aria-labelledby="mcp-title" aria-describedby="mcp-help" disabled></button>
   </section>
   <div id="mcp-info" hidden><small></small><button id="mcp-copy">复制配置</button></div>
+  <section id="updates" class="startup" hidden>
+    <div class="setting-line">
+      <div><h3>Mimo <span id="build-version"></span></h3><small role="status" id="update-status"></small></div>
+      <button id="update-action">检查更新</button>
+    </div>
+    <div id="update-confirm" hidden>
+      <small>重启会清空最近五分钟的回放，设置和关注列表会保留。</small>
+      <div><button id="update-cancel">取消更新</button><button id="update-restart">确认重启并更新</button></div>
+    </div>
+  </section>
   <div id="settings-error" role="status" hidden></div>
 </dialog>
 </body>

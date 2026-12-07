@@ -127,8 +127,10 @@ body.fusion{
 #caption svg{width:14px;height:14px;stroke-width:1.35}
 #caption button:hover{background:var(--active);color:white}
 #caption button:last-child:hover{background:#c42b36}
-.desktop :is(header,#logo){--wails-draggable:drag;user-select:none}
-.desktop header button,.desktop header button *{--wails-draggable:no-drag}
+/* The top padding belongs to the shell, outside the header and logo. */
+.desktop :is(main,aside){--wails-draggable:drag}
+.desktop :is(header,#logo){user-select:none}
+.desktop main>:not(header),.desktop aside>:not(#logo),.desktop button{--wails-draggable:no-drag}
 .desktop header{gap:14px;flex-wrap:wrap}
 .desktop header h1{font-size:clamp(22px,2.3vw,30px);white-space:nowrap}
 .desktop #caption{flex-shrink:0}

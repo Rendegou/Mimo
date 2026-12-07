@@ -66,7 +66,19 @@ html[data-theme=light]:has(.live),html[data-theme=light] body.live{
 @media(max-width:510px){.desktop #language,.desktop .machine>svg{display:none}#settings{padding:18px}.modes{gap:10px}}
 #mcp-help{margin-top:4px}
 #mcp-info:not([hidden]){display:flex;align-items:center;justify-content:space-between;margin-top:13px}
-#mcp-copy{color:var(--accent);font-size:12px;padding:6px 10px;background:var(--rail-color)}
+#mcp-copy,#updates button{color:var(--accent);font-size:12px;padding:6px 10px;background:var(--rail-color);flex:none}
+#updates{margin-top:20px}
+#updates [hidden]{display:none}
+#updates .setting-line{gap:12px}
+#updates #build-version{color:var(--muted);font-size:12px;font-weight:400}
+#update-status{margin-top:4px}
+#updates button:hover{background:var(--tint)}
+#updates button:disabled{opacity:.65}
+#update-confirm{margin-top:12px;padding:12px;border-radius:10px;background:var(--tint)}
+#update-confirm>div{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+#updates #update-restart{background:var(--accent);color:var(--on-accent);font-weight:600}
+#updates #update-cancel{background:transparent;color:var(--muted)}
+#updates #update-restart:hover{filter:brightness(1.08)}
 #gpu-picker{display:inline-flex;vertical-align:middle;gap:9px;font:inherit;color:inherit;padding:3px 8px;max-width:100%;height:auto}
 #gpu-picker:after{content:'';width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
 #gpu-menu{position:fixed;inset:auto;margin:0;width:min(330px,95vw);border:1px solid var(--line);border-radius:13px;padding:5px;background:var(--surface);color:var(--ink);box-shadow:0 12px 40px #0003}

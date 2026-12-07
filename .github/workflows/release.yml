@@ -34,7 +34,12 @@ jobs:
       - name: Build Wails desktop executable
         shell: pwsh
         run: |
-          go build -tags production -trimpath -ldflags '-s -w -H windowsgui' -o Mimo.exe ./cmd/mimo
+          $version = 'dev'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9.-]+)?$') { throw 'Expected a vMAJOR.MINOR.PATCH tag' }
+            $version = $env:GITHUB_REF_NAME
+          }
+          go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$version" -o Mimo.exe ./cmd/mimo
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash = (Get-FileHash Mimo.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  Mimo.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
