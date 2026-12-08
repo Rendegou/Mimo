@@ -127,7 +127,12 @@ copyMCP.onclick=async()=>{
 
 const settingsTabs=[...settings.querySelectorAll('.settings-nav [role=tab]')]
 const settingsPanes=[...settings.querySelectorAll('.settings-pane')]
+const rateButtons=settings.querySelectorAll('[data-rate]')
+const rateTriggers=settings.querySelectorAll('[data-rate-select]')
+const unitMenu=$('#unit-menu')
+let activeUnitTrigger=null
 function switchSettingsTab(name){
+  if(unitMenu?.matches(':popover-open'))unitMenu.hidePopover()
   for(const tab of settingsTabs){
     const active=tab.dataset.tab===name
     tab.setAttribute('aria-selected',active)
@@ -139,12 +144,10 @@ function switchSettingsTab(name){
 }
 settingsTabs.forEach(tab=>{tab.onclick=()=>switchSettingsTab(tab.dataset.tab)})
 switchSettingsTab('appearance')
-
-const rateButtons=settings.querySelectorAll('[data-rate]')
-const rateSelects=settings.querySelectorAll('[data-rate-select]')
 if(window.hostOS!=='windows'){
   settings.querySelectorAll('[data-windows-only]').forEach(el=>{el.hidden=true})
 }
+const unitLabelText=v=>v==='auto'?tr('自动'):v
 function refreshUnits(busy=false){
   for(const group of rateButtons){
     for(const b of group.children){
@@ -152,9 +155,10 @@ function refreshUnits(busy=false){
       b.setAttribute('aria-pressed',b.value===rateSettings.current[group.dataset.rate])
     }
   }
-  for(const sel of rateSelects){
-    sel.disabled=busy
-    sel.value=rateSettings.current[sel.dataset.rateSelect]??''
+  for(const trigger of rateTriggers){
+    trigger.disabled=busy
+    const cur=rateSettings.current[trigger.dataset.rateSelect]??''
+    trigger.querySelector('span').textContent=unitLabelText(cur)
   }
 }
 async function setUnit(key,label){
@@ -174,6 +178,49 @@ async function setUnit(key,label){
   }catch{settingsMessage('单位设置保存失败，请重试')}
   finally{refreshUnits()}
 }
+function openUnitMenu(trigger){
+  if(!window.rateSettings||!unitMenu)return
+  if(activeUnitTrigger===trigger&&unitMenu.matches(':popover-open')){
+    unitMenu.hidePopover()
+    return
+  }
+  const key=trigger.dataset.rateSelect
+  const options=rateSettings[key]
+  if(!options)return
+  activeUnitTrigger=trigger
+  const current=rateSettings.current[key]
+  unitMenu.replaceChildren(...options.map(unit=>{
+    const b=document.createElement('button')
+    b.type='button'
+    b.setAttribute('role','option')
+    b.textContent=unitLabelText(unit.Label)
+    b.setAttribute('aria-selected',unit.Label===current)
+    b.onclick=()=>{
+      unitMenu.hidePopover()
+      setUnit(key,unit.Label)
+      trigger.focus()
+    }
+    return b
+  }))
+  const r=trigger.getBoundingClientRect()
+  const menuHeight=Math.min(240,options.length*34+12)
+  const up=innerHeight-r.bottom<menuHeight+12&&r.top>menuHeight+12
+  unitMenu.style.minWidth=Math.max(136,Math.round(r.width))+'px'
+  unitMenu.style.left=Math.max(8,Math.min(innerWidth-Math.max(144,r.width+8),r.left))+'px'
+  unitMenu.style.top=up?'auto':r.bottom+6+'px'
+  unitMenu.style.bottom=up?innerHeight-r.top+6+'px':'auto'
+  unitMenu.style.transformOrigin=up?'bottom right':'top right'
+  unitMenu.showPopover()
+}
+if(unitMenu){
+  unitMenu.ontoggle=e=>{
+    const open=e.newState==='open'
+    rateTriggers.forEach(t=>t.setAttribute('aria-expanded',open&&t===activeUnitTrigger))
+    if(!open)activeUnitTrigger=null
+  }
+  window.addEventListener('resize',()=>{if(unitMenu.matches(':popover-open'))unitMenu.hidePopover()})
+  settings.addEventListener('close',()=>{if(unitMenu.matches(':popover-open'))unitMenu.hidePopover()})
+}
 if(window.rateSettings){
   for(const group of rateButtons){
     const key=group.dataset.rate
@@ -183,22 +230,15 @@ if(window.rateSettings){
       const b=document.createElement('button')
       b.type='button'
       b.value=unit.Label
-      b.textContent=b.value==='auto'?tr('自动'):b.value
+      b.textContent=unitLabelText(b.value)
       b.onclick=()=>setUnit(key,b.value)
       group.append(b)
     }
   }
-  for(const sel of rateSelects){
-    const key=sel.dataset.rateSelect
-    const options=rateSettings[key]
-    if(!options){sel.closest('.setting-row').hidden=true;continue}
-    for(const unit of options){
-      const opt=document.createElement('option')
-      opt.value=unit.Label
-      opt.textContent=opt.value==='auto'?tr('自动'):opt.value
-      sel.append(opt)
-    }
-    sel.onchange=()=>setUnit(key,sel.value)
+  for(const trigger of rateTriggers){
+    const key=trigger.dataset.rateSelect
+    if(!rateSettings[key]){trigger.closest('.setting-row').hidden=true;continue}
+    trigger.onclick=()=>openUnitMenu(trigger)
   }
   refreshUnits()
 }

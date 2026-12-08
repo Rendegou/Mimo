@@ -14,7 +14,6 @@
 <script defer src="common.js"></script>
 <script defer src="locale.js"></script>
 <script defer src="desktop.js"></script>
-<script defer src="dial.js"></script>
 <script defer src="threads.js"></script>
 <script defer src="history.js"></script>
 <script defer src="live.js"></script>
@@ -44,13 +43,7 @@
 </aside>
 <main>
   <header>
-    <h1><span id="title">CPU</span> <span id="signal" role="status"></span></h1>
-    <div id="faces" role="group" aria-label="表盘样式">
-      <button data-face="arc" aria-label="弧光" title="弧光"><svg viewBox="0 0 24 24"><path d="M5 18a9 9 0 1 1 14 0"/><circle cx="12" cy="12" r="2"/></svg></button>
-      <button data-face="ring" aria-label="分色环" title="分色环"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="20 4 14 4 5 4" stroke-width="4"/></svg></button>
-      <button data-face="needle" aria-label="指针" title="指针"><svg viewBox="0 0 24 24"><path d="M3 16a9 9 0 0 1 18 0M12 16l4-6"/><circle cx="12" cy="16" r="1"/></svg></button>
-      <button data-face="meter" aria-label="横向刻度" title="横向刻度"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 14v3m4-3v1m5-1v3m5-3v1m4-1v3"/></svg></button>
-    </div>
+    <h1><span id="title">CPU</span> <span id="signal" role="status"></span><span id="mode-badge" data-mode="live">实时</span></h1>
     <div class="tools">
       <div class="periods" aria-label="时间范围">
         <button data-range="60">1 分钟</button><button data-range="300">5 分钟</button><button data-range="900">15 分钟</button><button data-range="1800">30 分钟</button>
@@ -63,35 +56,46 @@
       <button aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16"><path d="m3 3 10 10M3 13 13 3"/></svg></button>
     </div>
   </header>
-  <section class="instrument">
-    <div id="dial">
-      <svg viewBox="0 0 240 210" aria-hidden="true"></svg>
-      <div><strong></strong><span></span></div>
+  <section class="instrument scope-card">
+    <div class="scope-head">
+      <div class="scope-hero">
+        <div id="readout-main"><data class="slot-sizer" aria-hidden="true">100.0<sub>%</sub></data><strong>—</strong><span></span></div>
+        <div id="summary">
+          <button id="average" data-tip="区间平均 CPU" aria-label="区间平均 CPU"><i data-icon="activity"></i><span class="stat-label">均值</span><span class="num-slot"><data class="slot-sizer" aria-hidden="true">100.0%</data><b></b></span></button>
+          <div class="peak-group">
+            <button id="highest" data-tip="定位最高占用" aria-label="定位最高占用"><i data-icon="mountain"></i><span class="stat-label">峰值</span><span class="num-slot"><data class="slot-sizer" aria-hidden="true">100.0%</data><b></b></span></button>
+            <button id="peaks-toggle" popovertarget="peaks-menu" aria-label="峰值列表" title="峰值列表" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+          </div>
+          <button id="processes" data-tip="进程数" aria-label="进程数"><i data-icon="app-window"></i><span class="stat-label">进程</span><span class="num-slot num-slot-end"><data class="slot-sizer" aria-hidden="true">8888</data><b></b></span></button>
+          <button id="threads" data-tip="线程数" aria-label="线程数"><i data-icon="audio-lines"></i><span class="stat-label">线程</span><span class="num-slot num-slot-end"><data class="slot-sizer" aria-hidden="true">88,888</data><b></b></span></button>
+        </div>
+      </div>
+      <div id="peak-chips" aria-label="峰值定位" hidden></div>
     </div>
     <div class="track">
       <div id="wave" class="timeline" role="slider" aria-label="CPU 时间轴" tabindex="0">
         <svg viewBox="0 0 1000 200" preserveAspectRatio="none"></svg>
         <div class="peaks-layer"></div>
+        <div class="vernier-ruler" aria-hidden="true"></div>
+        <div class="scrub-cue" aria-hidden="true"><svg viewBox="0 0 16 10"><path d="M2.5 2.5 8 7.5 13.5 2.5"/></svg><span>下拉进入毫秒微调</span></div>
         <div class="marker"></div>
         <button id="zoom-reset" type="button" hidden></button>
       </div>
       <div class="ticks"><span></span><span class="tick-mid"></span><span class="tick-context"></span><span class="tick-mid"></span><span></span></div>
     </div>
+  </section>
+  <div id="moment-bar" role="status">
+    <div class="moment-info">
+      <span class="moment-dot" aria-hidden="true"></span>
+      <span id="moment-text">实时快照 · 拖拽曲线或点击峰值回看对应时刻</span>
+    </div>
     <div class="transport">
       <button id="back" aria-label="上一秒" title="上一秒"><i data-icon="chevron-left"></i></button>
       <button id="play"><i data-icon="pause"></i><i data-icon="play"></i></button>
       <button id="forward" aria-label="下一秒" title="下一秒"><i data-icon="chevron-right"></i></button>
+      <button id="resume-live" type="button" hidden>回到实时</button>
     </div>
-    <div id="summary">
-      <button id="average" data-tip="区间平均 CPU" aria-label="区间平均 CPU"><i data-icon="activity"></i><b></b></button>
-      <div class="peak-group">
-        <button id="highest" data-tip="定位最高占用" aria-label="定位最高占用"><i data-icon="mountain"></i><b></b></button>
-        <button id="peaks-toggle" popovertarget="peaks-menu" aria-label="峰值列表" title="峰值列表" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
-      </div>
-      <button id="processes" data-tip="进程数" aria-label="进程数"><i data-icon="app-window"></i><b></b></button>
-      <button id="threads" data-tip="线程数" aria-label="线程数"><i data-icon="audio-lines"></i><b></b></button>
-    </div>
-  </section>
+  </div>
   <section class="matrix">
     <div id="ranking" role="group" aria-label="排行榜">
       <button data-rank="cpu">进程</button>
@@ -117,6 +121,14 @@
     <div id="rows"></div>
   </section>
   <div id="bubble" hidden></div>
+  <div id="scrub-tether" hidden aria-hidden="true">
+    <div class="tether-beam"></div>
+    <div class="tether-pill">
+      <span class="tether-scale"><i></i><i></i><i></i><i></i></span>
+      <span class="tether-tier num-slot"><data class="slot-sizer">毫秒精调</data><b>秒级</b></span>
+      <span class="tether-res num-slot num-slot-end"><data class="slot-sizer">888ms/px</data><span>1×</span></span>
+    </div>
+  </div>
   <div id="notice" role="status">正在连接本机采集器…</div>
 </main>
 <dialog id="thread-list" aria-labelledby="thread-title">
@@ -187,16 +199,16 @@
         <div class="settings-pane" data-pane="units" hidden>
           <div class="setting-group">
             <div class="setting-row">
-              <div><label for="unit-Disk" id="disk-units">磁盘单位</label><small>读写速率与进程 I/O</small></div>
-              <select id="unit-Disk" class="unit-select" data-rate-select="Disk" aria-labelledby="disk-units"></select>
+              <div><h4 id="disk-units">磁盘单位</h4><small>读写速率与进程 I/O</small></div>
+              <button type="button" class="unit-trigger" data-rate-select="Disk" aria-labelledby="disk-units" aria-haspopup="listbox" aria-expanded="false"><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
             </div>
             <div class="setting-row">
-              <div><label for="unit-Network" id="network-units">网络单位</label><small>上下行与进程流量</small></div>
-              <select id="unit-Network" class="unit-select" data-rate-select="Network" aria-labelledby="network-units"></select>
+              <div><h4 id="network-units">网络单位</h4><small>上下行与进程流量</small></div>
+              <button type="button" class="unit-trigger" data-rate-select="Network" aria-labelledby="network-units" aria-haspopup="listbox" aria-expanded="false"><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
             </div>
             <div class="setting-row">
-              <div><label for="unit-Memory" id="memory-units">内存单位</label><small>整机容量与进程占用</small></div>
-              <select id="unit-Memory" class="unit-select" data-rate-select="Memory" aria-labelledby="memory-units"></select>
+              <div><h4 id="memory-units">内存单位</h4><small>整机容量与进程占用</small></div>
+              <button type="button" class="unit-trigger" data-rate-select="Memory" aria-labelledby="memory-units" aria-haspopup="listbox" aria-expanded="false"><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
             </div>
             <div class="setting-row" data-windows-only>
               <div><h4 id="temp-units">温度单位</h4><small>显卡与热区温度</small></div>
@@ -244,6 +256,7 @@
       </div>
     </div>
   </div>
+  <div id="unit-menu" popover role="listbox"></div>
 </dialog>
 </body>
 </html>

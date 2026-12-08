@@ -171,14 +171,23 @@ function createHarness(fetchImpl, opts = {}) {
   const resources = reg('nav', 'resources')
   const title = reg('span', 'title')
   const signal = reg('span', 'signal')
+  const modeBadge = reg('span', 'mode-badge')
   const exportBtn = reg('button', 'export')
-  const dial = reg('div', 'dial')
-  dial.append(createNode('svg'), createNode('strong'), createNode('span'))
+  const readoutMain = reg('div', 'readout-main')
+  const readoutSizer = createNode('data'); readoutSizer.className = 'slot-sizer'
+  readoutMain.append(readoutSizer, createNode('strong'), createNode('span'))
+  const peakChips = reg('div', 'peak-chips')
+  const momentBar = reg('div', 'moment-bar')
+  const momentText = reg('span', 'moment-text')
+  const resumeLive = reg('button', 'resume-live')
+  resumeLive.hidden = true
+  momentBar.append(momentText, resumeLive)
   const wave = reg('div', 'wave')
   const peaksLayer = createNode('div'); peaksLayer.className = 'peaks-layer'
+  const vernierRuler = createNode('div'); vernierRuler.className = 'vernier-ruler'
   const marker = createNode('div'); marker.className = 'marker'
   const zoomReset = reg('button', 'zoom-reset')
-  wave.append(createNode('svg'), peaksLayer, marker, zoomReset)
+  wave.append(createNode('svg'), peaksLayer, vernierRuler, marker, zoomReset)
   const ticks = createNode('div'); ticks.className = 'ticks'
   const tick1 = createNode('span'), tickMid1 = createNode('span'), tick2 = createNode('span'), tickMid2 = createNode('span'), tick3 = createNode('span')
   tickMid1.className = 'tick-mid'; tick2.className = 'tick-context'; tickMid2.className = 'tick-mid'
@@ -189,7 +198,10 @@ function createHarness(fetchImpl, opts = {}) {
   const summary = reg('div', 'summary')
   for (const id of ['average', 'highest', 'processes', 'threads']) {
     const b = reg('button', id)
-    b.append(createNode('b'))
+    const slot = createNode('span'); slot.className = 'num-slot'
+    const sizer = createNode('data'); sizer.className = 'slot-sizer'
+    slot.append(sizer, createNode('b'))
+    b.append(slot)
     summary.append(b)
   }
   const peaksToggle = reg('button', 'peaks-toggle')
@@ -209,6 +221,18 @@ function createHarness(fetchImpl, opts = {}) {
   const filterClose = reg('button', 'filter-close')
   const rows = reg('div', 'rows')
   const bubble = reg('div', 'bubble')
+  const scrubTether = reg('div', 'scrub-tether')
+  scrubTether.hidden = true
+  const tetherBeam = createNode('div'); tetherBeam.className = 'tether-beam'
+  const tetherPill = createNode('div'); tetherPill.className = 'tether-pill'
+  const tetherScale = createNode('span'); tetherScale.className = 'tether-scale'
+  const tetherTier = createNode('span'); tetherTier.className = 'tether-tier'
+  const tetherTierSizer = createNode('data'); tetherTierSizer.className = 'slot-sizer'
+  tetherTier.append(tetherTierSizer, createNode('b'))
+  const tetherRes = createNode('span'); tetherRes.className = 'tether-res'
+  tetherRes.append(createNode('data'), createNode('span'))
+  tetherPill.append(tetherScale, tetherTier, tetherRes)
+  scrubTether.append(tetherBeam, tetherPill)
   const notice = reg('div', 'notice')
   const gpuMenu = reg('div', 'gpu-menu')
 
@@ -226,11 +250,6 @@ function createHarness(fetchImpl, opts = {}) {
   reg('p', 'proc-note')
   reg('button', 'proc-reveal')
 
-  const faceButtons = ['arc', 'ring', 'needle', 'meter'].map(f => {
-    const b = createNode('button', '', { 'data-face': f })
-    b.dataset.face = f
-    return b
-  })
   const rangeButtons = [60, 300, 900, 1800].map(r => {
     const b = createNode('button', '', { 'data-range': String(r) })
     b.dataset.range = String(r)
@@ -243,7 +262,6 @@ function createHarness(fetchImpl, opts = {}) {
   })
 
   const querySelectorAll = sel => {
-    if (sel === '[data-face]') return faceButtons
     if (sel === '[data-range]') return rangeButtons
     if (sel === '[data-rank]') return rankButtons
     if (sel === '#summary button') return summary.children
@@ -253,8 +271,8 @@ function createHarness(fetchImpl, opts = {}) {
   }
   const querySelector = sel => {
     if (sel.startsWith('#') && !sel.includes(' ')) return byId.get(sel.slice(1)) ?? null
-    if (sel === '#dial strong') return dial.querySelector('strong')
-    if (sel === '#dial span') return dial.querySelector('span')
+    if (sel === '#readout-main strong') return readoutMain.querySelector('strong')
+    if (sel === '#readout-main span') return readoutMain.querySelector('span')
     if (sel === '#processes b') return byId.get('processes').querySelector('b')
     if (sel === '#threads b') return byId.get('threads').querySelector('b')
     if (sel === '#average b') return byId.get('average').querySelector('b')
@@ -338,26 +356,28 @@ function createHarness(fetchImpl, opts = {}) {
   context.window = context
   context.window.addEventListener = () => {}
 
-  const files = ['common.js', 'dial.js', 'history.js', 'live.js']
+  const files = ['common.js', 'history.js', 'live.js']
   vm.createContext(context)
   for (const f of files) {
     const src = fs.readFileSync(require.resolve('../cmd/mimo/web/' + f), 'utf8')
     vm.runInContext(src, context, { filename: f })
   }
   const api = vm.runInContext(`({
-    poll, render, lock, resume, setFace, selectField, findPeaks, bucketMax, buildPeaksMenu, openProcessDetail, parts, formatMemoryBytes,
+    poll, render, lock, resume, switchResource, selectField, findPeaks, bucketMax, buildPeaksMenu, openProcessDetail, parts, formatMemoryBytes,
     clock, getTimePrecision, setTimePrecision, zoomAround, resetZoom,
     getState: () => ({
       frames, visible, chosen, hover, paused, lockedSeq, lockedExpired,
       connected, renderError, span, rank, valueField, orderBy, zoom,
-      historyLimit, currentPeaks, colors: [...colors]
+      historyLimit, currentPeaks, colors: [...colors],
+      slotWater: { ...slotWater },
+      scrub: { ...scrub }
     }),
     setHover: v => { hover = v },
     setSpan: v => { span = v },
     setRender: fn => { render = fn }
   })`, context)
 
-  return { context, api, byId, dial, rows, notice, body, wave, peaksLayer, peaksMenu, peaksToggle, zoomReset, rangeButtons, resources, processDialog }
+  return { context, api, byId, readoutMain, modeBadge, peakChips, momentBar, momentText, resumeLive, rows, notice, body, wave, peaksLayer, vernierRuler, bubble, scrubTether, tetherPill, peaksMenu, peaksToggle, zoomReset, rangeButtons, resources, processDialog }
 }
 
 function makeFrame(seq, sec, topList, cpu = 45) {
@@ -474,7 +494,7 @@ test('polling continues while locked or hovering and preserves Sequence anchor',
   assert.equal(st.visible[st.chosen].Sequence, 2)
 })
 
-test('ring gauge colors match CPU ranking rows even when re-sorted', async () => {
+test('CPU ranking row colors stay bound to top-5 CPU processes even when re-sorted', async () => {
   const procs = [
     { PID: 1000, Created: '1', Name: 'zeta.exe', CPU: 40 },
     { PID: 1005, Created: '2', Name: 'alpha.exe', CPU: 25 },
@@ -495,32 +515,23 @@ test('ring gauge colors match CPU ranking rows even when re-sorted', async () =>
   }))
   await new Promise(r => setImmediate(r))
 
-  h.api.setFace('ring')
-  h.api.render()
-  await new Promise(r => setImmediate(r))
-
-  const circles = h.dial.querySelectorAll('g circle')
-  const ringColors = circles.map(c => c.getAttribute('stroke'))
   const palette = Array.from(h.api.getState().colors)
-  assert.deepEqual(ringColors.slice(0, 5), palette)
-  assert.equal(ringColors[5], 'var(--muted)')
-
   const rowColorByName = () => new Map(
     h.rows.children.map(el => [el.querySelector('.name span').textContent, el.style.getPropertyValue('--key')])
   )
   let map = rowColorByName()
-  assert.equal(map.get('zeta.exe'), ringColors[0])
-  assert.equal(map.get('alpha.exe'), ringColors[1])
-  assert.equal(map.get('mid.exe'), ringColors[2])
-  assert.equal(map.get('beta.exe'), ringColors[3])
-  assert.equal(map.get('gamma.exe'), ringColors[4])
+  assert.equal(map.get('zeta.exe'), palette[0])
+  assert.equal(map.get('alpha.exe'), palette[1])
+  assert.equal(map.get('mid.exe'), palette[2])
+  assert.equal(map.get('beta.exe'), palette[3])
+  assert.equal(map.get('gamma.exe'), palette[4])
   assert.equal(map.get('tail.exe'), 'var(--muted)')
 
   h.api.selectField('Name')
   await new Promise(r => setImmediate(r))
   map = rowColorByName()
-  assert.equal(map.get('zeta.exe'), ringColors[0])
-  assert.equal(map.get('alpha.exe'), ringColors[1])
+  assert.equal(map.get('zeta.exe'), palette[0])
+  assert.equal(map.get('alpha.exe'), palette[1])
   assert.equal(map.get('tail.exe'), 'var(--muted)')
 })
 
@@ -567,6 +578,25 @@ test('multi-peak markers, peak menu jump and sidebar sparkline indicator', async
   const cpuSpark = h.resources.children[0].querySelector('.mini-spark')
   assert.ok(cpuSpark.innerHTML.includes('<path'))
   assert.equal(cpuSpark.querySelector('.mini-at').hidden, true)
+  assert.equal(h.modeBadge.dataset.mode, 'live')
+  assert.equal(h.resumeLive.hidden, true)
+
+  // Quick-jump peak chips render up to 3 spikes and lock on click
+  const chipButtons = h.peakChips.children.filter(c => c.tagName === 'BUTTON')
+  assert.equal(chipButtons.length, 3)
+  chipButtons[0].onclick()
+  assert.equal(h.api.getState().paused, true)
+  assert.equal(h.api.getState().lockedSeq, 13)
+  assert.equal(h.modeBadge.dataset.mode, 'replay')
+  assert.equal(h.momentBar.classList.contains('is-replay'), true)
+  assert.equal(h.resumeLive.hidden, false)
+  assert.equal(h.momentText.querySelector('.moment-leader').querySelector('b').textContent, 'proc12.exe')
+
+  // Resume live pill returns cleanly to live mode
+  h.resumeLive.onclick()
+  assert.equal(h.api.getState().paused, false)
+  assert.equal(h.modeBadge.dataset.mode, 'live')
+  assert.equal(h.resumeLive.hidden, true)
 
   h.api.buildPeaksMenu()
   const menuButtons = h.peaksMenu.children.filter(c => c.tagName === 'BUTTON')
@@ -717,7 +747,7 @@ test('millisecond clock precision and timeline zoom focus/reset work accurately'
   assert.equal(h.zoomReset.hidden, true)
 })
 
-test('dial readout smoothly interpolates in live mode and snaps immediately when hovering', async () => {
+test('main readout smoothly interpolates in live mode and snaps immediately when hovering', async () => {
   let now = 1000
   const rafQueue = []
   let cancelled = 0
@@ -735,19 +765,153 @@ test('dial readout smoothly interpolates in live mode and snaps immediately when
     cancelRaf: () => { cancelled++ }
   })
   await new Promise(r => setImmediate(r))
-  assert.equal(h.dial.querySelector('strong').textContent, '20.0')
+  assert.equal(h.readoutMain.querySelector('strong').textContent, '20.0')
 
   // Second live sample starts smooth tween from 20.0 -> 60.0
   await h.api.poll()
   assert.equal(rafQueue.length, 1)
-  now = 1150
-  rafQueue.shift()(now) // halfway (~87.5% eased)
-  const midVal = parseFloat(h.dial.querySelector('strong').textContent)
-  assert.ok(midVal > 20 && midVal < 60, `expected intermediate dial value, got ${midVal}`)
+  now = 1110
+  rafQueue.shift()(now)
+  const midVal = parseFloat(h.readoutMain.querySelector('strong').textContent)
+  assert.ok(midVal > 20 && midVal < 60, `expected intermediate readout value, got ${midVal}`)
 
   // Hovering interrupts tween immediately and snaps directly to hovered frame
   h.api.setHover(0)
   h.api.render(true)
   assert.ok(cancelled > 0)
-  assert.equal(h.dial.querySelector('strong').textContent, '20.0')
+  assert.equal(h.readoutMain.querySelector('strong').textContent, '20.0')
+})
+
+test('zero-jitter width watermarks ratchet monotonically and keep moment bar slots stable during rapid hover', async () => {
+  const rateSettings = {
+    current: { Disk: 'MB/s', Network: 'MB/s', Memory: 'GB', Temp: '°C', Power: 'W' },
+    Disk: [{ Label: 'auto', Divisor: 0 }, { Label: 'MB/s', Divisor: 1e6 }],
+    Network: [{ Label: 'auto', Divisor: 0 }, { Label: 'MB/s', Divisor: 1e6 }],
+    Memory: [{ Label: 'auto', Divisor: 0 }, { Label: 'GB', Divisor: 1e9 }],
+    Temp: [{ Label: '°C', Divisor: 0 }],
+    Power: [{ Label: 'W', Divisor: 1 }]
+  }
+  const writeBytes = [0, 3000, 12000, 23100000, 14500000000, 0]
+  const intervals = [996e6, 1008e6, 998e6, 1004e6, 999e6, 1005e6]
+  const batch = writeBytes.map((w, i) => ({
+    ...makeFrame(i + 1, i + 1, [{ PID: 100 + i, Created: '1', Name: `disk${i}.exe`, CPU: 10 }], 10),
+    UnixMS: 1700000000125 + i * 1000,
+    IntervalNS: intervals[i],
+    Resources: {
+      ...makeFrame(i + 1, i + 1, []).Resources,
+      WriteBPS: w,
+      IOWriteTop: [{ PID: 100 + i, TID: 0, Created: '1', Name: `disk${i}.exe`, Value: w }]
+    }
+  }))
+  const h = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: batch.length }, Samples: batch } }
+  }), { rateSettings })
+  await new Promise(r => setImmediate(r))
+
+  // Switch to Disk Write (index 4)
+  h.api.switchResource(4)
+  const initialSizer = h.readoutMain.querySelector('.slot-sizer').textContent
+  assert.equal(initialSizer, '88888') // ratcheted to 14500 MB/s spike
+  assert.equal(h.api.getState().slotWater.inlineText, '88888MB/s')
+
+  // Rapid hover across 0 -> <0.01 -> 0.01 -> 23.1 -> 14500 -> 0 never shrinks sizers or recreates moment nodes
+  h.api.setHover(0)
+  h.api.render(true)
+  const clockNodeRef = h.momentText.querySelector('.moment-clock')
+  const valNodeRef = h.momentText.querySelector('.moment-val')
+  const deltaSizer = h.momentText.querySelector('.moment-delta-slot').querySelector('.slot-sizer')
+  assert.equal(deltaSizer.textContent, 'Δ8888ms')
+
+  for (const idx of [1, 2, 3, 4, 5, 0]) {
+    h.api.setHover(idx)
+    h.api.render(true)
+    assert.equal(h.readoutMain.querySelector('.slot-sizer').textContent, '88888')
+    assert.equal(h.momentText.querySelector('.moment-clock'), clockNodeRef)
+    assert.equal(h.momentText.querySelector('.moment-val'), valNodeRef)
+    assert.equal(h.momentText.querySelector('.moment-val-slot').querySelector('.slot-sizer').textContent, '88888MB/s')
+  }
+
+  // Switching back to CPU resets metric sizer cleanly to CPU baseline
+  h.api.switchResource(0)
+  assert.equal(h.readoutMain.querySelector('.slot-sizer').textContent, '888.8')
+  assert.equal(h.api.getState().slotWater.inlineText, '888.8%')
+})
+
+test('hold-and-pull-down smoothly stretches timeline from seconds to ms and locks exact fine-scrubbed sample', async () => {
+  let now = 1000
+  const rafQueue = []
+  const batch = Array.from({ length: 120 }, (_, i) => ({
+    ...makeFrame(i + 1, i + 1, [{ PID: 200 + i, Created: '1', Name: `p${i}.exe`, CPU: i === 61 ? 95 : 15 }], i === 61 ? 95 : 15),
+    UnixMS: 1700000000000 + i * 1000,
+    IntervalNS: 1000e6
+  }))
+  const h = createHarness(async () => ({
+    ok: true,
+    async json() { return { Started: 's1', Status: { Running: true, Sequence: batch.length }, Samples: batch } }
+  }), {
+    reducedMotion: false,
+    now: () => now,
+    raf: cb => { rafQueue.push(cb); return rafQueue.length }
+  })
+  await new Promise(r => setImmediate(r))
+
+  // Start in seconds precision mode to verify pull-down upgrades display to milliseconds
+  h.api.setTimePrecision('s')
+  const flushFrames = (count, stepMS = 16) => {
+    for (let i = 0; i < count && rafQueue.length; i++) {
+      now += stepMS
+      const batchCbs = rafQueue.splice(0, rafQueue.length)
+      batchCbs.forEach(cb => cb(now))
+    }
+  }
+
+  // Press midpoint of #wave (rect left=100, width=400 -> x=300 => ratio=0.5 => ~60s)
+  h.wave.onpointerdown({ button: 0, pointerId: 1, clientX: 300, clientY: 140 })
+  const grabNS = h.api.getState().scrub.scrubNS
+  assert.equal(h.wave.classList.contains('is-scrubbing'), true)
+  assert.equal(h.bubble.querySelector('.bubble-ms').classList.contains('is-collapsed'), true)
+
+  // Small downward drift inside deadzone (16px < 24px) keeps 1x seconds mode
+  h.wave.onpointermove({ clientX: 300, clientY: 156 })
+  flushFrames(5)
+  assert.equal(h.api.getState().scrub.pullTarget, 0)
+  assert.equal(h.api.getState().scrub.pull, 0)
+
+  // Pull downward past threshold (dy = 184px -> pullTarget = 1.0)
+  h.wave.onpointermove({ clientX: 300, clientY: 324 })
+  assert.equal(h.api.getState().scrub.pullTarget, 1)
+  flushFrames(40)
+
+  const stretched = h.api.getState().scrub
+  assert.ok(stretched.pull > 0.95, `expected spring pull near 1, got ${stretched.pull}`)
+  assert.ok(stretched.viewDurNS <= 4.5e9, `expected optical lens window <= 4.5s, got ${stretched.viewDurNS}`)
+  assert.ok(Math.abs(stretched.scrubNS - grabNS) < 1e6, 'straight downward pull must keep playhead anchored')
+  assert.equal(h.wave.classList.contains('is-fine-scrub'), true)
+  assert.equal(h.scrubTether.hidden, false)
+  assert.ok(h.vernierRuler.children.length > 4, 'vernier ruler should render millisecond ticks')
+  assert.equal(h.bubble.querySelector('.bubble-ms').classList.contains('is-collapsed'), false)
+  assert.equal(h.bubble.querySelector('.bubble-ms').classList.contains('is-hot'), true)
+
+  // Fine horizontal move (+100px out of 400px in a 4s lens => +1.0s => moves ~1 sample, not ~30 samples!)
+  h.wave.onpointermove({ clientX: 400, clientY: 324 })
+  flushFrames(4)
+  const afterFine = h.api.getState().scrub
+  const deltaSec = (afterFine.scrubNS - grabNS) / 1e9
+  assert.ok(deltaSec > 0.8 && deltaSec < 1.25, `expected ~1s fine movement, got ${deltaSec.toFixed(3)}s`)
+  const expectedLockedIdx = h.api.getState().hover
+
+  // Release locks onto the fine-scrubbed sample (not raw unzoomed clientX=400 which would be idx ~90)
+  h.wave.onpointerup({ clientX: 400, clientY: 324 })
+  assert.equal(h.api.getState().paused, true)
+  assert.equal(h.api.getState().chosen, expectedLockedIdx)
+  assert.ok(expectedLockedIdx < 65, `expected fine-scrubbed lock near index 60-61, got ${expectedLockedIdx}`)
+  assert.equal(h.api.getState().scrub.releasing, true)
+  assert.equal(h.scrubTether.hidden, true)
+
+  // Release spring smoothly returns pull to 0 and clears vernier ruler
+  flushFrames(50)
+  assert.equal(h.api.getState().scrub.releasing, false)
+  assert.equal(h.api.getState().scrub.pull, 0)
+  assert.equal(h.vernierRuler.children.length, 0)
 })

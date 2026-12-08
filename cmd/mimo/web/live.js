@@ -25,8 +25,19 @@ let paused=false,chosen=0,hover=null,drag=false,peak=0,scale=100,currentPeaks=[]
 let lockedSeq=null,lockedFrame=null,lockedExpired=false
 let session='',connected=false,renderError=false,gpuSyncError=false
 const peaksLayer=wave.querySelector('.peaks-layer')
+const vernierRuler=wave.querySelector('.vernier-ruler')
+const scrubTether=$('#scrub-tether')
+const tetherBeam=scrubTether?.querySelector('.tether-beam')
+const tetherPill=scrubTether?.querySelector('.tether-pill')
+const tetherScale=scrubTether?.querySelector('.tether-scale')
+const tetherTierText=scrubTether?.querySelector('.tether-tier')?.querySelector('b')
+const tetherTierSizer=scrubTether?.querySelector('.tether-tier')?.querySelector('.slot-sizer')
+const tetherResText=scrubTether?.querySelector('.tether-res')?.querySelector('span')
 const peaksToggle=$('#peaks-toggle'),peaksMenu=$('#peaks-menu'),zoomReset=$('#zoom-reset')
+const modeBadge=$('#mode-badge'),peakChips=$('#peak-chips'),momentBar=$('#moment-bar'),momentText=$('#moment-text'),resumeLive=$('#resume-live')
+const readoutMain=$('#readout-main')
 const processDialog=$('#process-detail')
+let lastSeries=[]
 let timePrecision='ms'
 try{
   const savedPrecision=localStorage.getItem('mimo.timePrecision')
@@ -41,6 +52,7 @@ function setTimePrecision(next){
 }
 function zoomAround(anchorRatio,factor){
   if(frames.length<3)return
+  cancelScrubLens()
   const last=frames.at(-1)
   const full=frames.filter(f=>last.ElapsedNS-f.ElapsedNS<span*1e9)
   if(full.length<3)return
@@ -66,6 +78,7 @@ function zoomAround(anchorRatio,factor){
 }
 function resetZoom(){
   if(!zoom)return
+  cancelScrubLens()
   zoom=null
   render(true)
 }
@@ -180,25 +193,47 @@ function renderSideSparks(){
 }
 function renderPeakMarkers(){
   if(peaksToggle)peaksToggle.hidden=!currentPeaks.length
-  if(!peaksLayer)return
-  const denom=Math.max(1,visible.length-1)
-  peaksLayer.replaceChildren(...currentPeaks.map(p=>{
-    const b=document.createElement('button')
-    b.type='button'
-    b.className='peak'
-    const pos=p.index*100/denom
-    const topPct=Math.max(0,Math.min(100,100-p.value*100/scale))
-    b.style.left=pos+'%'
-    b.style.top=topPct+'%'
-    const leader=peakLeader(p.frame)
-    const label=clock(p.frame)+' · '+format(p.value)+(leader?' · '+leader:'')
-    b.title=label
-    b.setAttribute('aria-label',label)
-    b.setAttribute('aria-pressed',String((hover??chosen)===p.index&&!(hover===null&&paused&&lockedExpired)))
-    b.onpointerdown=e=>e.stopPropagation()
-    b.onclick=()=>lock(p.index)
-    return b
-  }))
+  const activeIndex=hover===null&&paused&&lockedExpired?-1:(hover??chosen)
+  if(peaksLayer){
+    const denom=Math.max(1,visible.length-1)
+    peaksLayer.replaceChildren(...currentPeaks.map(p=>{
+      const b=document.createElement('button')
+      b.type='button'
+      b.className='peak'
+      const pos=p.index*100/denom
+      const topPct=Math.max(0,Math.min(100,100-p.value*100/scale))
+      b.style.left=pos+'%'
+      b.style.top=topPct+'%'
+      const leader=peakLeader(p.frame)
+      const label=clock(p.frame)+' · '+format(p.value)+(leader?' · '+leader:'')
+      b.title=label
+      b.setAttribute('aria-label',label)
+      b.setAttribute('aria-pressed',String(activeIndex===p.index))
+      b.onpointerdown=e=>e.stopPropagation()
+      b.onclick=()=>lock(p.index)
+      return b
+    }))
+  }
+  if(peakChips){
+    const chips=currentPeaks.slice(0,3)
+    peakChips.hidden=!chips.length
+    if(!chips.length){peakChips.replaceChildren();return}
+    const labelEl=element('span','peak-chips-label',tr('峰值定位'))
+    peakChips.replaceChildren(labelEl,...chips.map(p=>{
+      const b=document.createElement('button')
+      b.type='button'
+      b.className='peak-chip'
+      b.dataset.index=String(p.index)
+      b.setAttribute('aria-pressed',String(activeIndex===p.index))
+      b.textContent=clock(p.frame,false)+' · '+format(p.value)
+      const leader=peakLeader(p.frame)
+      const tip=clock(p.frame)+' · '+format(p.value)+(leader?' · '+leader:'')
+      b.title=tip
+      b.setAttribute('aria-label',tip)
+      b.onclick=()=>lock(p.index)
+      return b
+    }))
+  }
 }
 function buildPeaksMenu(){
   if(!peaksMenu)return
@@ -370,12 +405,17 @@ function updateNotice(){
   else if(gpuSyncError)text=tr('显卡选择同步失败，请重试')
   el.textContent=text
   el.hidden=!text
+  if(modeBadge&&!connected&&(frames.length||finishing)){
+    modeBadge.dataset.mode='offline'
+    modeBadge.textContent=tr('已断开')
+  }
 }
 
 let pageMotion
 function switchResource(next){
   if(index===next)return
   const direction=next>index?1:-1
+  cancelScrubLens()
   index=next
   if(rank!=='watch' && rank!=='quality'){
     if(index===2)rank='memory'
@@ -436,7 +476,6 @@ function metricCards(series){
   })
 }
 mountIcons()
-setFace(face)
 let gpuID='',gpuCards=[],gpuKey='',gpuVersion=0,gpuPending=0
 let gpuWrite=Promise.resolve()
 function chooseGPU(id){
@@ -865,44 +904,672 @@ async function showRows(s){
     ],{id:'reorder',duration:420,easing:'cubic-bezier(.22,.7,.28,1)'})
   }
 }
-const dialStrong=$('#dial strong')
-const dialTween={raf:0,value:null,metric:-1,unit:''}
-function paintDialDigits(digits,unit){
-  let suffix=dialStrong.querySelector('sub')
+const readoutStrong=$('#readout-main strong')
+const readoutNote=$('#readout-main span')
+const readoutSizer=readoutMain?.querySelector('.slot-sizer')
+const summarySizers={
+  average:$('#average')?.querySelector('.slot-sizer'),
+  highest:$('#highest')?.querySelector('.slot-sizer'),
+  processes:$('#processes')?.querySelector('.slot-sizer'),
+  threads:$('#threads')?.querySelector('.slot-sizer')
+}
+const readoutTween={raf:0,value:null,metric:-1,unit:''}
+const slotWater={
+  key:'',
+  readoutScore:0,
+  readoutDigits:'100.0',
+  readoutUnit:'%',
+  inlineScore:0,
+  inlineText:'100.0%',
+  procScore:4,
+  procText:'8888',
+  threadScore:5.42,
+  threadText:'88,888'
+}
+function normalizeDigits(text){
+  return String(text??'').replace(/\d/g,'8')
+}
+function textWidthScore(text){
+  let score=0
+  for(const ch of String(text??'')){
+    if(ch>='0'&&ch<='9')score+=1
+    else if(ch==='.'||ch===','||ch===':'||ch===' ')score+=0.42
+    else if(ch==='<'||ch==='>')score+=1.35
+    else if(ch==='+'||ch==='-'||ch==='Δ')score+=0.95
+    else if(ch==='W'||ch==='M'||ch==='G'||ch==='K'||ch==='%')score+=1.12
+    else score+=0.86
+  }
+  return score
+}
+function metricSlotKey(metricIndex=index){
+  const cur=window.rateSettings?.current
+  const unitTag=cur?[cur.Disk,cur.Network,cur.Memory,cur.Temp,cur.Power].join('/'):'auto'
+  return metricIndex+'|'+unitTag
+}
+function metricBaselineParts(metricIndex=index){
+  const unit=resources[metricIndex]?.[3]||'%'
+  if(unit==='%')return ['100.0','%']
+  if(unit==='B/s'){
+    const key=metricIndex===5||metricIndex===6?'Network':'Disk'
+    const selected=window.rateSettings?.[key]?.find(u=>u.Label===rateSettings.current[key])
+    if(selected?.Divisor)return ['<8.88',selected.Label]
+    return ['888.8','MiB/s']
+  }
+  if(unit==='°C')return ['888',window.rateSettings?.current?.Temp||'°C']
+  if(unit==='W')return (window.rateSettings?.current?.Power||'W')==='mW'?['88888','mW']:['888.8','W']
+  return ['888.8',unit]
+}
+function applyMetricSizers(){
+  if(readoutSizer){
+    let sub=readoutSizer.querySelector('sub')
+    if(!sub)sub=document.createElement('sub')
+    sub.textContent=slotWater.readoutUnit
+    readoutSizer.replaceChildren(slotWater.readoutDigits,sub)
+  }
+  if(summarySizers.average)summarySizers.average.textContent=slotWater.inlineText
+  if(summarySizers.highest)summarySizers.highest.textContent=slotWater.inlineText
+  if(momentNodes?.valSizer)momentNodes.valSizer.textContent=slotWater.inlineText
+}
+function resetMetricWatermarks(metricIndex=index){
+  const [baseDigits,baseUnit]=metricBaselineParts(metricIndex)
+  const normDigits=normalizeDigits(baseDigits)
+  const inlineText=normDigits+baseUnit
+  slotWater.key=metricSlotKey(metricIndex)
+  slotWater.readoutDigits=normDigits
+  slotWater.readoutUnit=baseUnit
+  slotWater.readoutScore=textWidthScore(normDigits)+textWidthScore(baseUnit)*0.48
+  slotWater.inlineText=inlineText
+  slotWater.inlineScore=textWidthScore(inlineText)
+  applyMetricSizers()
+}
+function ratchetMetricParts(digits,unit){
+  if(!digits||digits==='—')return
+  const key=metricSlotKey()
+  if(slotWater.key!==key)resetMetricWatermarks()
+  const normDigits=normalizeDigits(digits)
+  const rScore=textWidthScore(normDigits)+textWidthScore(unit)*0.48
+  const inlineCandidate=normDigits+unit
+  const iScore=textWidthScore(inlineCandidate)
+  let changed=false
+  if(rScore>slotWater.readoutScore+0.01){
+    slotWater.readoutScore=rScore
+    slotWater.readoutDigits=normDigits
+    slotWater.readoutUnit=unit
+    changed=true
+  }
+  if(iScore>slotWater.inlineScore+0.01){
+    slotWater.inlineScore=iScore
+    slotWater.inlineText=inlineCandidate
+    changed=true
+  }
+  if(changed)applyMetricSizers()
+}
+function ratchetCounts(procs,threads){
+  if(valid(procs)){
+    const t=normalizeDigits(String(procs))
+    const s=textWidthScore(t)
+    if(s>slotWater.procScore+0.01){
+      slotWater.procScore=s
+      slotWater.procText=t
+      if(summarySizers.processes)summarySizers.processes.textContent=t
+    }
+  }
+  if(valid(threads)){
+    const t=normalizeDigits(threads.toLocaleString('en-US'))
+    const s=textWidthScore(t)
+    if(s>slotWater.threadScore+0.01){
+      slotWater.threadScore=s
+      slotWater.threadText=t
+      if(summarySizers.threads)summarySizers.threads.textContent=t
+    }
+  }
+}
+function syncSlotWatermarks(series){
+  const key=metricSlotKey()
+  if(slotWater.key!==key)resetMetricWatermarks()
+  let maxVal=null
+  for(const v of series){
+    if(valid(v)&&(maxVal===null||v>maxVal))maxVal=v
+  }
+  if(maxVal!==null){
+    const [d,u]=parts(maxVal)
+    ratchetMetricParts(d,u)
+  }
+  let maxP=null,maxT=null
+  for(const f of visible){
+    if(f.ProcessesUnavailable)continue
+    if(maxP===null||f.Processes>maxP)maxP=f.Processes
+    if(maxT===null||f.Threads>maxT)maxT=f.Threads
+  }
+  if(maxP!==null||maxT!==null)ratchetCounts(maxP,maxT)
+}
+function formatClockParts(unixMS){
+  const d=new Date(unixMS)
+  return [d.toLocaleTimeString('en-GB',{hour12:false}),'.'+String(d.getMilliseconds()).padStart(3,'0')]
+}
+function paintReadoutDigits(digits,unit){
+  let suffix=readoutStrong.querySelector('sub')
   if(!suffix)suffix=document.createElement('sub')
   suffix.textContent=unit
-  dialStrong.replaceChildren(digits,suffix)
-  dialStrong.style.fontSize=digits.length>6?'12cqw':''
+  readoutStrong.replaceChildren(digits,suffix)
+  if(readoutSizer&&digits&&digits!=='—'){
+    const liveW=readoutStrong.getBoundingClientRect?.().width||0
+    const sizerW=readoutSizer.getBoundingClientRect?.().width||0
+    if(liveW>sizerW+0.5){
+      const norm=normalizeDigits(digits)
+      slotWater.readoutDigits=norm
+      slotWater.readoutUnit=unit
+      slotWater.readoutScore=Math.max(slotWater.readoutScore,textWidthScore(norm)+textWidthScore(unit)*0.48)
+      applyMetricSizers()
+    }
+  }
 }
-function updateDialDigits(n,digits,unit,animate){
-  if(dialTween.raf){cancelAnimationFrame(dialTween.raf);dialTween.raf=0}
-  const canTween=animate&&valid(n)&&valid(dialTween.value)
-    &&dialTween.metric===index&&dialTween.unit===unit
-    &&digits!=='<0.01'&&Math.abs(n-dialTween.value)>1e-4
+function updateReadoutDigits(n,digits,unit,animate){
+  ratchetMetricParts(digits,unit)
+  if(readoutTween.raf){cancelAnimationFrame(readoutTween.raf);readoutTween.raf=0}
+  const canTween=animate&&valid(n)&&valid(readoutTween.value)
+    &&readoutTween.metric===index&&readoutTween.unit===unit
+    &&digits!=='<0.01'&&Math.abs(n-readoutTween.value)>1e-4
     &&!matchMedia('(prefers-reduced-motion: reduce)').matches
-  dialTween.metric=index
-  dialTween.unit=unit
+  readoutTween.metric=index
+  readoutTween.unit=unit
   if(!canTween){
-    dialTween.value=valid(n)?n:null
-    paintDialDigits(digits,unit)
+    readoutTween.value=valid(n)?n:null
+    paintReadoutDigits(digits,unit)
     return
   }
-  const from=dialTween.value,to=n,metricIndex=index,start=performance.now(),duration=300
+  const from=readoutTween.value,to=n,metricIndex=index,start=performance.now(),duration=220
   const step=now=>{
     const t=Math.min(1,Math.max(0,(now-start)/duration))
     const eased=1-(1-t)**3
     const current=t>=1?to:from+(to-from)*eased
-    dialTween.value=current
+    readoutTween.value=current
     const [text,curUnit]=t>=1?[digits,unit]:parts(current,metricIndex)
-    paintDialDigits(curUnit===unit?text:digits,unit)
-    if(t<1)dialTween.raf=requestAnimationFrame(step)
-    else dialTween.raf=0
+    paintReadoutDigits(curUnit===unit?text:digits,unit)
+    if(t<1)readoutTween.raf=requestAnimationFrame(step)
+    else readoutTween.raf=0
   }
-  dialTween.raf=requestAnimationFrame(step)
+  readoutTween.raf=requestAnimationFrame(step)
+}
+let momentNodes=null,momentMounted=false
+function ensureMomentNodes(){
+  if(momentNodes)return momentNodes
+  const clockSlot=element('span','num-slot moment-clock-slot')
+  const clockSizer=element('data','slot-sizer','88:88:88.888')
+  clockSizer.setAttribute('aria-hidden','true')
+  const clockEl=element('b','moment-clock')
+  const clockHMS=element('span','clock-hms')
+  const clockMS=element('span','clock-ms')
+  clockEl.append(clockHMS,clockMS)
+  clockSlot.append(clockSizer,clockEl)
+
+  const deltaSlot=element('span','num-slot num-slot-end moment-delta-slot')
+  const deltaSizer=element('data','slot-sizer','Δ8888ms')
+  deltaSizer.setAttribute('aria-hidden','true')
+  const deltaEl=element('span','moment-delta')
+  deltaSlot.append(deltaSizer,deltaEl)
+
+  const gapPill=element('span','moment-gap-pill',tr('缺口'))
+  gapPill.hidden=true
+
+  const sep1=element('span','moment-sep','·')
+  const metricWrap=element('span','moment-metric')
+  const metricName=element('span','moment-metric-name')
+  const valSlot=element('span','num-slot moment-val-slot')
+  const valSizer=element('data','slot-sizer',slotWater.inlineText)
+  valSizer.setAttribute('aria-hidden','true')
+  const valEl=element('b','moment-val')
+  valSlot.append(valSizer,valEl)
+  metricWrap.append(metricName,valSlot)
+
+  const sep2=element('span','moment-sep','·')
+  const leaderWrap=element('span','moment-leader')
+  const leaderLabel=element('span','moment-leader-label',tr('最高占用')+' ')
+  const leaderName=element('b','')
+  leaderWrap.append(leaderLabel,leaderName)
+
+  momentNodes={clockSlot,clockSizer,clockEl,clockHMS,clockMS,deltaSlot,deltaSizer,deltaEl,gapPill,sep1,metricWrap,metricName,valSlot,valSizer,valEl,sep2,leaderWrap,leaderLabel,leaderName}
+  return momentNodes
+}
+function updateMomentBar(s,n,replay,displayUnixMS=s?.UnixMS,fineActive=false){
+  if(!momentBar||!momentText)return
+  momentBar.classList.toggle('is-replay',replay)
+  if(resumeLive)resumeLive.hidden=!paused
+  if(!replay){
+    momentMounted=false
+    momentText.textContent=tr('实时快照 · 拖拽曲线或点击峰值回看对应时刻')
+    return
+  }
+  const m=ensureMomentNodes()
+  if(!momentMounted){
+    momentMounted=true
+    momentText.replaceChildren(m.clockSlot,m.deltaSlot,m.gapPill,m.sep1,m.metricWrap,m.sep2,m.leaderWrap)
+  }
+  const showMS=timePrecision==='ms'||fineActive
+  const [hms,msPart]=formatClockParts(displayUnixMS??s.UnixMS)
+  m.clockSizer.textContent=showMS?'88:88:88.888':'88:88:88'
+  m.clockHMS.textContent=hms
+  m.clockMS.textContent=showMS?msPart:''
+  m.clockMS.classList.toggle('is-hot',fineActive)
+
+  const delta=intervalLabel(s)
+  const showDelta=Boolean(delta)
+  m.deltaSlot.hidden=!showDelta
+  m.deltaEl.textContent=delta
+  m.deltaEl.classList.toggle('moment-gap',Boolean(s.Gap))
+  m.gapPill.hidden=!s.Gap
+
+  m.metricName.textContent=resources[index][0]
+  m.valSizer.textContent=slotWater.inlineText
+  m.valEl.textContent=format(n)
+
+  const leader=peakLeader(s)
+  if(leader){
+    m.sep2.hidden=false
+    m.leaderWrap.hidden=false
+    m.leaderName.textContent=leader
+  }else{
+    m.sep2.hidden=true
+    m.leaderWrap.hidden=true
+    m.leaderName.textContent=''
+    if(archives.has(s)){
+      const targetFrame=s
+      fullFrame(s).then(full=>{
+        if(currentFrame()!==targetFrame||!(paused||hover!==null)||!momentMounted)return
+        const name=peakLeader(full)
+        if(!name)return
+        m.sep2.hidden=false
+        m.leaderWrap.hidden=false
+        m.leaderName.textContent=name
+      })
+    }
+  }
+}
+let bubbleNodes=null
+function ensureBubbleNodes(bubble){
+  if(bubbleNodes)return bubbleNodes
+  const clockSlot=element('span','num-slot bubble-clock-slot')
+  const clockSizer=element('data','slot-sizer','88:88:88.888')
+  clockSizer.setAttribute('aria-hidden','true')
+  const clockWrap=element('span','bubble-clock')
+  const hms=element('span','bubble-hms')
+  const ms=element('span','bubble-ms')
+  clockWrap.append(hms,ms)
+  clockSlot.append(clockSizer,clockWrap)
+
+  const badge=element('span','bubble-badge','')
+  badge.hidden=true
+
+  const deltaSlot=element('span','num-slot num-slot-end bubble-delta-slot')
+  const deltaSizer=element('data','slot-sizer','Δ8888ms')
+  deltaSizer.setAttribute('aria-hidden','true')
+  const deltaEl=element('span','bubble-span')
+  deltaSlot.append(deltaSizer,deltaEl)
+
+  bubble.replaceChildren(clockSlot,badge,deltaSlot)
+  bubbleNodes={clockSlot,clockSizer,hms,ms,badge,deltaSlot,deltaSizer,deltaEl}
+  return bubbleNodes
+}
+
+/* Hold-and-pull-down optical millisecond fine-scrubbing */
+const PULL_DEADZONE=24
+const PULL_RANGE=160
+const scrub={
+  active:false,
+  releasing:false,
+  grabX:0,
+  grabY:0,
+  lastX:0,
+  lastY:0,
+  pullDY:0,
+  pullTarget:0,
+  pull:0,
+  pullVel:0,
+  tier:0,
+  scrubNS:0,
+  scrubUnixMS:0,
+  screenRatio:0.5,
+  viewStartNS:0,
+  viewDurNS:0,
+  baseStartNS:0,
+  baseEndNS:0,
+  raf:0,
+  lastTick:0,
+  cueTimer:0,
+  detentTimer:0
+}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}
+function rubberband(overshoot,dim=120,k=0.55){
+  return (overshoot*dim*k)/(dim+k*Math.abs(overshoot))
+}
+function scrubTierForPull(p){
+  if(p<0.16)return 0
+  if(p<0.48)return 1
+  if(p<0.82)return 2
+  return 3
+}
+function targetFineDurNS(baseDurNS){
+  if(baseDurNS<=2e9)return Math.max(0.5e9,baseDurNS*0.4)
+  return Math.max(1.5e9,Math.min(4e9,baseDurNS*0.22))
+}
+function isOpticalLensActive(){
+  return scrub.pull>0.002&&visible.length>=2
+}
+function sampleAtNS(ns){
+  if(!visible.length)return null
+  const lastIdx=visible.length-1
+  if(lastIdx===0){
+    const f=visible[0]
+    return {i0:0,i1:0,frac:0,nearestIndex:0,unixMS:f.UnixMS,frame:f,curveVal:getValue(f)}
+  }
+  const firstNS=visible[0].ElapsedNS,lastNS=visible[lastIdx].ElapsedNS
+  const clamped=clamp(ns,firstNS,lastNS)
+  let lo=0,hi=lastIdx
+  while(lo+1<hi){
+    const mid=(lo+hi)>>1
+    if(visible[mid].ElapsedNS<=clamped)lo=mid
+    else hi=mid
+  }
+  const f0=visible[lo],f1=visible[hi]
+  const spanNS=Math.max(1,f1.ElapsedNS-f0.ElapsedNS)
+  const frac=clamp((clamped-f0.ElapsedNS)/spanNS,0,1)
+  const nearestIndex=frac<0.5?lo:hi
+  const unixMS=Math.round(f0.UnixMS+(f1.UnixMS-f0.UnixMS)*frac)
+  const v0=getValue(f0),v1=getValue(f1)
+  const curveVal=valid(v0)&&valid(v1)?v0+(v1-v0)*frac:getValue(visible[nearestIndex])
+  return {i0:lo,i1:hi,frac,nearestIndex,unixMS,frame:visible[nearestIndex],curveVal}
+}
+function chooseVernierStep(viewDurMS){
+  if(viewDurMS>120000)return {majorMS:30000,midMS:10000,minorMS:5000,showMS:false}
+  if(viewDurMS>45000)return {majorMS:10000,midMS:5000,minorMS:2000,showMS:false}
+  if(viewDurMS>18000)return {majorMS:5000,midMS:1000,minorMS:1000,showMS:false}
+  if(viewDurMS>8000)return {majorMS:2000,midMS:1000,minorMS:500,showMS:true}
+  if(viewDurMS>3200)return {majorMS:1000,midMS:500,minorMS:100,showMS:true}
+  if(viewDurMS>1400)return {majorMS:500,midMS:200,minorMS:100,showMS:true}
+  return {majorMS:200,midMS:100,minorMS:50,showMS:true}
+}
+function formatResPerPx(msPerPx){
+  if(msPerPx>=1000)return (msPerPx/1000).toFixed(1)+'s/px'
+  if(msPerPx>=10)return Math.round(msPerPx)+'ms/px'
+  return Math.max(0.5,msPerPx).toFixed(1)+'ms/px'
+}
+function triggerScrubDetent(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  const marker=wave.querySelector('.marker')
+  marker?.classList.remove('detent-pulse')
+  tetherPill?.classList.remove('detent-pulse')
+  clearTimeout(scrub.detentTimer)
+  void marker?.offsetWidth
+  marker?.classList.add('detent-pulse')
+  tetherPill?.classList.add('detent-pulse')
+  scrub.detentTimer=setTimeout(()=>{
+    marker?.classList.remove('detent-pulse')
+    tetherPill?.classList.remove('detent-pulse')
+  },360)
+}
+function renderOpticalWaveform(series){
+  if(!visible.length)return
+  const svg=wave.querySelector('svg')
+  if(!svg)return
+  const viewStartNS=scrub.viewStartNS
+  const viewDurNS=Math.max(1e6,scrub.viewDurNS)
+  const viewEndNS=viewStartNS+viewDurNS
+  const viewDurMS=viewDurNS/1e6
+  const color=colors[index%5]
+  const width=1000,height=200
+
+  // Align oscilloscope timebase lines & vernier ruler ticks to real wall-clock boundaries.
+  const {majorMS,midMS,minorMS,showMS}=chooseVernierStep(viewDurMS)
+  const originUnixMS=visible[0].UnixMS-visible[0].ElapsedNS/1e6
+  const startUnixMS=originUnixMS+viewStartNS/1e6
+  const endUnixMS=originUnixMS+viewEndNS/1e6
+  const firstTickMS=Math.ceil(startUnixMS/minorMS)*minorMS
+  const gridOpacity=clamp((scrub.pull-0.06)/0.35,0,1)
+
+  let gridMarkup=''
+  const vernierItems=[]
+  const waveWidth=Math.max(240,wave.getBoundingClientRect().width||800)
+  const minLabelPx=showMS?56:52
+  let lastLabelX=-999
+  for(let tMS=firstTickMS,guard=0;tMS<=endUnixMS&&guard<120;tMS+=minorMS,guard++){
+    const pct=(tMS-startUnixMS)/viewDurMS
+    if(pct<-0.01||pct>1.01)continue
+    const isMajor=Math.abs(tMS%majorMS)<1||Math.abs(tMS%majorMS-majorMS)<1
+    const isMid=!isMajor&&(Math.abs(tMS%midMS)<1||Math.abs(tMS%midMS-midMS)<1)
+    if((isMajor||isMid)&&gridOpacity>0.02){
+      const gx=(pct*width).toFixed(2)
+      gridMarkup+=`<line class="timebase-line${isMajor?' is-major':''}" x1="${gx}" y1="0" x2="${gx}" y2="${height}" style="opacity:${(gridOpacity*(isMajor?0.75:0.35)).toFixed(2)}"/>`
+    }
+    const pxX=pct*waveWidth
+    let label=''
+    if(isMajor||(showMS&&isMid)){
+      if(pxX-lastLabelX>=minLabelPx&&pxX>26&&pxX<waveWidth-26){
+        const rem=Math.round(((tMS%1000)+1000)%1000)
+        if(rem===0){
+          const d=new Date(tMS)
+          const hms=d.toLocaleTimeString('en-GB',{hour12:false})
+          label=viewDurMS<=2500?hms+'.000':hms
+        }else{
+          label='.'+String(rem).padStart(3,'0')
+        }
+        lastLabelX=pxX
+      }
+    }
+    vernierItems.push({pct:pct*100,isMajor,isMid,label})
+  }
+
+  // Find frame slice overlapping [viewStartNS, viewEndNS] with 1-frame padding on each edge.
+  let lo=0,hi=visible.length-1
+  while(lo<hi&&visible[lo].ElapsedNS<viewStartNS)lo++
+  if(lo>0)lo--
+  while(hi>lo&&visible[hi].ElapsedNS>viewEndNS)hi--
+  if(hi<visible.length-1)hi++
+
+  let line='',fill='',prev=false
+  let nodesPath='',activePath=''
+  const activeIdx=hover??chosen
+  const showNodes=scrub.pull>0.16&&(hi-lo)<=72
+  const nodeOpacity=clamp((scrub.pull-0.16)/0.38,0,1)
+  for(let i=lo;i<=hi;i++){
+    const v=series[i]
+    if(!valid(v)){prev=false;continue}
+    const x=((visible[i].ElapsedNS-viewStartNS)/viewDurNS*width).toFixed(2)
+    const y=(height-height*v/scale).toFixed(2)
+    line+=(prev?'L':'M')+x+' '+y
+    if(!prev)fill+='M'+x+' '+height
+    fill+='L'+x+' '+y
+    if(i===hi||!valid(series[i+1])){
+      fill+='L'+x+' '+height+'Z'
+      if(!prev)line+='h0.1'
+    }
+    if(showNodes){
+      if(i===activeIdx)activePath=`M${x} ${y}h0.01`
+      else nodesPath+=`M${x} ${y}h0.01`
+    }
+    prev=true
+  }
+  const nodesMarkup=showNodes
+    ?`<g style="opacity:${nodeOpacity.toFixed(2)}">${nodesPath?`<path class="sample-nodes-ring" d="${nodesPath}"/><path class="sample-nodes-core" d="${nodesPath}"/>`:''}${activePath?`<path class="sample-node-active-halo" d="${activePath}"/><path class="sample-node-active" d="${activePath}"/>`:''}</g>`
+    :''
+  svg.innerHTML=`${gridMarkup?`<g class="timebase-grid">${gridMarkup}</g>`:''}<path d="${fill}" fill="${color}" opacity=".14"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${nodesMarkup}`
+
+  if(peaksLayer){
+    ;[...peaksLayer.children].forEach((btn,i)=>{
+      const p=currentPeaks[i]
+      if(!p)return
+      const pos=(p.frame.ElapsedNS-viewStartNS)/viewDurNS*100
+      btn.style.left=pos+'%'
+      btn.hidden=pos<0||pos>100
+    })
+  }
+  if(vernierRuler){
+    const reveal=clamp((scrub.pull-0.05)/0.22,0,1)
+    vernierRuler.style.opacity=reveal.toFixed(3)
+    vernierRuler.style.transform=`translateY(${((1-reveal)*6).toFixed(1)}px)`
+    if(reveal>0.01){
+      vernierRuler.replaceChildren(...vernierItems.map(item=>{
+        const tick=element('span','v-tick'+(item.isMajor?' is-major':item.isMid?' is-mid':''))
+        tick.style.left=item.pct.toFixed(2)+'%'
+        if(item.label)tick.append(element('span','v-label',item.label))
+        return tick
+      }))
+    }else vernierRuler.replaceChildren()
+  }
+  const tickPrecise=timePrecision==='ms'||scrub.pull>=0.16||viewDurNS<=15e9
+  $('.ticks span').textContent=formatClockMS(startUnixMS,tickPrecise)
+  $('.ticks span:last-child').textContent=formatClockMS(endUnixMS,tickPrecise)
+  const midTicks=document.querySelectorAll('.ticks .tick-mid')
+  if(midTicks.length===2){
+    midTicks[0].textContent=formatClockMS(startUnixMS+viewDurMS*0.25,tickPrecise)
+    midTicks[1].textContent=formatClockMS(startUnixMS+viewDurMS*0.75,tickPrecise)
+  }
+}
+function updateScrubTether(rect,markerXpx){
+  if(!scrubTether)return
+  const show=scrub.active&&scrub.pullDY>10
+  scrubTether.hidden=!show
+  if(!show)return
+  const tier=scrubTierForPull(scrub.pull)
+  const tierNames=['秒级','精调','毫秒精调','极细微调']
+  const baseDurNS=Math.max(1e9,scrub.baseEndNS-scrub.baseStartNS)
+  const curDurNS=isOpticalLensActive()?scrub.viewDurNS:baseDurNS
+  const msPerPx=(curDurNS/1e6)/Math.max(1,rect.width)
+  const clampedX=clamp(markerXpx,rect.left,rect.right)
+  const beamTop=rect.bottom-2
+  const rawDrop=Math.max(0,scrub.lastY-beamTop)
+  const maxLinear=170
+  const visualDrop=rawDrop<=maxLinear?rawDrop:maxLinear+rubberband(rawDrop-maxLinear,110,0.55)
+  const maxAvail=Math.max(24,innerHeight-beamTop-48)
+  const beamH=clamp(visualDrop,10,maxAvail)
+  if(tetherBeam){
+    tetherBeam.style.left=clampedX.toFixed(1)+'px'
+    tetherBeam.style.top=beamTop.toFixed(1)+'px'
+    tetherBeam.style.height=beamH.toFixed(1)+'px'
+  }
+  if(tetherPill){
+    const pillX=clamp(clampedX,88,innerWidth-88)
+    const pillTop=clamp(beamTop+beamH+6,rect.bottom+6,innerHeight-40)
+    tetherPill.style.left=pillX.toFixed(1)+'px'
+    tetherPill.style.top=pillTop.toFixed(1)+'px'
+    tetherPill.dataset.tier=String(tier)
+  }
+  if(tetherScale){
+    tetherScale.style.setProperty('--scale-gap',(2+scrub.pull*4.6).toFixed(2)+'px')
+  }
+  if(tetherTierSizer)tetherTierSizer.textContent=tr('毫秒精调')
+  if(tetherTierText)tetherTierText.textContent=tr(tierNames[tier])
+  if(tetherResText)tetherResText.textContent=tier===0?'1×':formatResPerPx(msPerPx)
+}
+function syncLensWindowFromPull(){
+  if(visible.length<2)return
+  scrub.baseStartNS=visible[0].ElapsedNS
+  scrub.baseEndNS=visible.at(-1).ElapsedNS
+  const baseDur=Math.max(1e9,scrub.baseEndNS-scrub.baseStartNS)
+  const fineDur=targetFineDurNS(baseDur)
+  const nextDur=baseDur*Math.pow(fineDur/baseDur,scrub.pull)
+  scrub.scrubNS=clamp(scrub.scrubNS,scrub.baseStartNS,scrub.baseEndNS)
+  scrub.viewDurNS=nextDur
+  scrub.viewStartNS=clamp(scrub.scrubNS-scrub.screenRatio*nextDur,scrub.baseStartNS,Math.max(scrub.baseStartNS,scrub.baseEndNS-nextDur))
+}
+function stepScrubSpring(now){
+  scrub.raf=0
+  if(!scrub.active&&!scrub.releasing)return
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  if(reduced){
+    scrub.pull=scrub.pullTarget
+    scrub.pullVel=0
+  }else{
+    const dt=scrub.lastTick?Math.min(0.032,Math.max(0.001,(now-scrub.lastTick)/1000)):0.016
+    scrub.lastTick=now
+    const response=scrub.releasing?0.28:0.24
+    const omega=2*Math.PI/response
+    const accel=omega*omega*(scrub.pullTarget-scrub.pull)-2*omega*scrub.pullVel
+    scrub.pullVel+=accel*dt
+    scrub.pull=clamp(scrub.pull+scrub.pullVel*dt,0,1)
+  }
+  const prevTier=scrub.tier
+  const nextTier=scrubTierForPull(scrub.pull)
+  scrub.tier=nextTier
+  if(scrub.active&&((prevTier<1&&nextTier>=1)||(prevTier<2&&nextTier>=2)||(prevTier>=2&&nextTier<2))){
+    triggerScrubDetent()
+  }
+  wave.classList.toggle('is-fine-scrub',scrub.pull>=0.16)
+  syncLensWindowFromPull()
+  if(isOpticalLensActive()){
+    renderOpticalWaveform(lastSeries)
+    readout()
+  }else if(scrub.releasing){
+    scrub.pull=0
+    scrub.pullVel=0
+    scrub.releasing=false
+    scrub.tier=0
+    scrub.lastTick=0
+    wave.classList.remove('is-fine-scrub')
+    if(vernierRuler){
+      vernierRuler.style.opacity='0'
+      vernierRuler.replaceChildren()
+    }
+    render(true)
+    return
+  }else{
+    readout()
+  }
+  const settled=Math.abs(scrub.pullTarget-scrub.pull)<0.001&&Math.abs(scrub.pullVel)<0.002
+  if(!settled){
+    scrub.raf=requestAnimationFrame(stepScrubSpring)
+  }else{
+    const neededSnap=Math.abs(scrub.pullTarget-scrub.pull)>1e-6
+    scrub.pull=scrub.pullTarget
+    scrub.pullVel=0
+    scrub.lastTick=0
+    if(scrub.releasing&&scrub.pull<=0.002){
+      scrub.pull=0
+      scrub.releasing=false
+      scrub.tier=0
+      wave.classList.remove('is-fine-scrub')
+      if(vernierRuler){
+        vernierRuler.style.opacity='0'
+        vernierRuler.replaceChildren()
+      }
+      render(true)
+    }else if(neededSnap&&isOpticalLensActive()){
+      syncLensWindowFromPull()
+      renderOpticalWaveform(lastSeries)
+      readout()
+    }
+  }
+}
+function scheduleScrubTick(){
+  if(scrub.raf)return
+  scrub.lastTick=performance.now()
+  scrub.raf=requestAnimationFrame(stepScrubSpring)
+}
+function cancelScrubLens(){
+  clearTimeout(scrub.cueTimer)
+  clearTimeout(scrub.detentTimer)
+  if(scrub.raf){cancelAnimationFrame(scrub.raf);scrub.raf=0}
+  drag=false
+  scrub.active=false
+  scrub.releasing=false
+  scrub.pullDY=0
+  scrub.pullTarget=0
+  scrub.pull=0
+  scrub.pullVel=0
+  scrub.tier=0
+  scrub.lastTick=0
+  wave.classList.remove('is-scrubbing','is-fine-scrub','show-scrub-cue')
+  if(scrubTether)scrubTether.hidden=true
+  if(vernierRuler){
+    vernierRuler.style.opacity='0'
+    vernierRuler.replaceChildren()
+  }
 }
 function readout(){
   if(!visible.length)return
   const offRange=hover===null&&paused&&lockedExpired&&!!lockedFrame
+  const lensActive=isOpticalLensActive()
+  const fineActive=scrub.pull>=0.16
+  const sampleInfo=(lensActive||scrub.active)&&!offRange?sampleAtNS(scrub.scrubNS):null
   const at=hover??chosen
   const s=currentFrame()
   if(!s)return
@@ -910,18 +1577,32 @@ function readout(){
   const n=getValue(s)
   const [digits,unit]=parts(n)
   const color=colors[index%5]
-  const percentOfScale=valid(n)?n*100/scale:0
-  dial.style.setProperty('--dial',color)
-  dial.dataset.wide=unit!=='%'
-  const top=s.Top||[]
-  const values=top.map(p=>percent(p.CPU)??0)
-  const segmentColors=top.map((_,i)=>colors[i]??otherColor)
-  paintFace({values,cpu:n??0,colors:segmentColors},percentOfScale,index===0?null:index%5,false,colors)
-  updateDialDigits(n,digits,unit,!paused&&hover===null&&!drag)
-  $('#dial span').textContent=valid(n)?'':tr('不可用')
-  const pos=offRange?0:at*100/Math.max(1,visible.length-1)
-  const showAt=!offRange&&(paused||hover!==null)
-  const sparkX=(pos*1.2).toFixed(1)
+  const displayCurveVal=sampleInfo&&valid(sampleInfo.curveVal)?sampleInfo.curveVal:n
+  const percentOfScale=valid(displayCurveVal)?displayCurveVal*100/scale:0
+  const replay=paused||hover!==null
+  const displayUnixMS=sampleInfo&&fineActive?sampleInfo.unixMS:s.UnixMS
+  document.body.classList.toggle('replay-view',replay)
+  if(readoutMain)readoutMain.style.setProperty('--metric',color)
+  updateReadoutDigits(n,digits,unit,!replay&&!drag)
+  if(readoutNote)readoutNote.textContent=valid(n)?'':tr('不可用')
+  if(modeBadge){
+    if(!connected&&frames.length){
+      modeBadge.dataset.mode='offline'
+      modeBadge.textContent=tr('已断开')
+    }else if(replay){
+      modeBadge.dataset.mode='replay'
+      modeBadge.textContent=tr('回看')+' · '+formatClockMS(displayUnixMS,false)
+    }else{
+      modeBadge.dataset.mode='live'
+      modeBadge.textContent=tr('实时')
+    }
+  }
+  const pos=offRange?0:lensActive
+    ?clamp((scrub.scrubNS-scrub.viewStartNS)/Math.max(1e6,scrub.viewDurNS)*100,0,100)
+    :at*100/Math.max(1,visible.length-1)
+  const sparkPos=offRange?0:at*100/Math.max(1,visible.length-1)
+  const showAt=!offRange&&replay
+  const sparkX=(sparkPos*1.2).toFixed(1)
   resourceButtons.forEach((b,i)=>{
     b.querySelector('b').textContent=format(getValue(s,i),i)
     const line=b.querySelector('.mini-at')
@@ -930,35 +1611,56 @@ function readout(){
       if(showAt){line.setAttribute('x1',sparkX);line.setAttribute('x2',sparkX)}
     }
   })
+  const activeIndex=offRange?-1:at
   if(peaksLayer){
-    const activeIndex=offRange?-1:at
     ;[...peaksLayer.children].forEach((btn,i)=>{
       btn.setAttribute('aria-pressed',String(currentPeaks[i]?.index===activeIndex))
     })
   }
+  if(peakChips){
+    for(const chip of peakChips.children){
+      if(chip.tagName==='BUTTON')chip.setAttribute('aria-pressed',String(Number(chip.dataset.index)===activeIndex))
+    }
+  }
+  if(!s.ProcessesUnavailable)ratchetCounts(s.Processes,s.Threads)
+  updateMomentBar(s,n,replay,displayUnixMS,fineActive)
   $('#processes b').textContent=s.ProcessesUnavailable?'—':s.Processes
   $('#threads b').textContent=s.ProcessesUnavailable?'—':s.Threads.toLocaleString('en-US')
   $('#back').disabled=offRange||at===0
   $('#forward').disabled=!offRange&&at===visible.length-1
   wave.style.setProperty('--at',pos+'%')
   wave.style.setProperty('--height',100-percentOfScale+'%')
-  wave.querySelector('.marker').hidden=offRange||!valid(n)
+  wave.querySelector('.marker').hidden=offRange||!valid(displayCurveVal)
   wave.setAttribute('aria-valuenow',offRange?0:at)
-  wave.setAttribute('aria-valuetext',clock(s)+' '+format(n))
+  wave.setAttribute('aria-valuetext',formatClockMS(displayUnixMS,timePrecision==='ms'||fineActive)+' '+format(n))
   const bubble=$('#bubble')
-  bubble.hidden=!paused && hover===null
+  bubble.hidden=hover===null
   const rect=wave.getBoundingClientRect()
-  bubble.style.left=Math.max(76,Math.min(innerWidth-76,rect.left+rect.width*pos/100))+'px'
-  bubble.style.top=Math.max(6,rect.top-32)+'px'
+  const markerXpx=rect.left+rect.width*pos/100
+  bubble.style.left=Math.max(76,Math.min(innerWidth-76,markerXpx))+'px'
+  bubble.style.top=(rect.top+8)+'px'
+  bubble.classList.toggle('is-fine',fineActive)
+  const bn=ensureBubbleNodes(bubble)
+  const [bHMS,bMS]=formatClockParts(displayUnixMS)
+  const showBubbleMS=timePrecision==='ms'||fineActive
+  bn.clockSizer.textContent=showBubbleMS?'88:88:88.888':'88:88:88'
+  bn.hms.textContent=bHMS
+  bn.ms.textContent=bMS
+  bn.ms.classList.toggle('is-collapsed',!showBubbleMS)
+  bn.ms.classList.toggle('is-hot',fineActive)
+  bn.badge.hidden=!scrub.active
+  if(scrub.active){
+    bn.badge.textContent=fineActive?'ms':'s'
+    bn.badge.classList.toggle('is-ms',fineActive)
+  }
   const delta=intervalLabel(s)
-  if(delta||s.Gap){
-    const main=document.createElement('span')
-    main.textContent=clock(s)
-    const meta=document.createElement('span')
-    meta.className='bubble-span'+(s.Gap?' bubble-gap':'')
-    meta.textContent=[delta,s.Gap?tr('缺口'):''].filter(Boolean).join(' · ')
-    bubble.replaceChildren(main,meta)
-  }else bubble.textContent=clock(s)
+  const showDelta=Boolean(delta||s.Gap)
+  bn.deltaSlot.hidden=!showDelta
+  if(showDelta){
+    bn.deltaEl.className='bubble-span'+(s.Gap?' bubble-gap':'')
+    bn.deltaEl.textContent=[delta,s.Gap?tr('缺口'):''].filter(Boolean).join(' · ')
+  }else bn.deltaEl.textContent=''
+  updateScrubTether(rect,markerXpx)
   const gpu=index===1||index===7||index===8
   let context=gpu?r?.GPUName:index===2&&r?.MemoryTotal?formatMemoryBytes(r.MemoryUsed)+' / '+formatMemoryBytes(r.MemoryTotal):''
   if(index===1&&gpuCards.length)context=gpuButton.textContent
@@ -1008,29 +1710,36 @@ function render(keepHover=false){
   }
   syncCards(last.Resources?.GPUs??visible.findLast(f=>f.Resources?.GPUs?.length)?.Resources.GPUs)
   const series=visible.map(f=>getValue(f))
+  lastSeries=series
   const data=series.filter(valid)
   const maximum=Math.max(...data)
   peak=series.lastIndexOf(maximum)
   scale=resources[index][4]||Math.max(1,maximum)
   currentPeaks=findPeaks(visible,series,5)
+  syncSlotWatermarks(series)
   const color=colors[index%5]
   wave.style.setProperty('--accent',color)
-  wave.querySelector('svg').innerHTML=plot(series,scale,color,true)
   renderPeakMarkers()
   renderSideSparks()
+  if(isOpticalLensActive()){
+    syncLensWindowFromPull()
+    renderOpticalWaveform(series)
+  }else{
+    wave.querySelector('svg').innerHTML=plot(series,scale,color,true)
+    const tickPrecise=timePrecision==='ms'&&zoom!==null&&(visible.at(-1).ElapsedNS-visible[0].ElapsedNS)<=60e9
+    $('.ticks span').textContent=clock(visible[0],tickPrecise)
+    $('.ticks span:last-child').textContent=clock(visible.at(-1),tickPrecise)
+    const midTicks=document.querySelectorAll('.ticks .tick-mid')
+    if(midTicks.length===2&&visible.length>=4){
+      midTicks[0].textContent=clock(visible[Math.floor((visible.length-1)*0.25)],tickPrecise)
+      midTicks[1].textContent=clock(visible[Math.floor((visible.length-1)*0.75)],tickPrecise)
+    }else midTicks.forEach(el=>{el.textContent=''})
+  }
   wave.setAttribute('aria-valuemax',visible.length-1)
   wave.setAttribute('aria-label',resources[index][0]+tr(' 时间轴'))
   $('#title').textContent=resources[index][0]
   const pageTitle='Mimo · '+resources[index][0]
   if(document.title!==pageTitle)document.title=pageTitle
-  const tickPrecise=timePrecision==='ms'&&zoom!==null&&(visible.at(-1).ElapsedNS-visible[0].ElapsedNS)<=60e9
-  $('.ticks span').textContent=clock(visible[0],tickPrecise)
-  $('.ticks span:last-child').textContent=clock(visible.at(-1),tickPrecise)
-  const midTicks=document.querySelectorAll('.ticks .tick-mid')
-  if(midTicks.length===2&&visible.length>=4){
-    midTicks[0].textContent=clock(visible[Math.floor((visible.length-1)*0.25)],tickPrecise)
-    midTicks[1].textContent=clock(visible[Math.floor((visible.length-1)*0.75)],tickPrecise)
-  }else midTicks.forEach(el=>{el.textContent=''})
   $('#average b').textContent=data.length?format(avg(data)):'—'
   $('#highest b').textContent=format(maximum)
   $('#highest').disabled=peak<0
@@ -1059,6 +1768,7 @@ function lock(at){
   render()
 }
 function resume(){
+  cancelScrubLens()
   paused=false
   zoom=null
   lockedSeq=null
@@ -1081,22 +1791,131 @@ function cancelPreview(){
 wave.onpointerdown=e=>{
   if(!visible.length||e.button!==0)return
   cancelPreview()
-  wave.setPointerCapture(e.pointerId)
+  clearTimeout(scrub.cueTimer)
+  wave.setPointerCapture?.(e.pointerId)
   drag=true
-  hover=locate(e)
+  const rect=wave.getBoundingClientRect()
+  const ratio=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1)
+  scrub.baseStartNS=visible[0].ElapsedNS
+  scrub.baseEndNS=visible.at(-1).ElapsedNS
+  const baseDur=Math.max(1e9,scrub.baseEndNS-scrub.baseStartNS)
+  const catchingMidFlight=scrub.releasing&&scrub.pull>0.002
+  scrub.active=true
+  scrub.releasing=false
+  scrub.grabX=e.clientX
+  scrub.grabY=e.clientY
+  scrub.lastX=e.clientX
+  scrub.lastY=e.clientY
+  scrub.pullDY=0
+  scrub.pullTarget=0
+  scrub.screenRatio=ratio
+  if(catchingMidFlight){
+    scrub.scrubNS=clamp(scrub.viewStartNS+ratio*scrub.viewDurNS,scrub.baseStartNS,scrub.baseEndNS)
+  }else{
+    scrub.pull=0
+    scrub.pullVel=0
+    scrub.tier=0
+    scrub.viewStartNS=scrub.baseStartNS
+    scrub.viewDurNS=baseDur
+    scrub.scrubNS=scrub.baseStartNS+ratio*baseDur
+  }
+  const info=sampleAtNS(scrub.scrubNS)
+  hover=info?info.nearestIndex:locate(e)
+  wave.classList.add('is-scrubbing')
+  scrub.cueTimer=setTimeout(()=>{
+    if(scrub.active&&scrub.pullTarget<0.02&&visible.length>=2)wave.classList.add('show-scrub-cue')
+  },140)
   readout()
+  if(catchingMidFlight)scheduleScrubTick()
 }
 wave.onpointerup=e=>{
   if(!drag)return
   drag=false
+  const wasLens=isOpticalLensActive()
+  const finalIdx=wasLens?(sampleAtNS(scrub.scrubNS)?.nearestIndex??chosen):locate(e)
+  scrub.active=false
+  clearTimeout(scrub.cueTimer)
+  wave.classList.remove('is-scrubbing','show-scrub-cue')
+  if(scrubTether)scrubTether.hidden=true
   cancelPreview()
-  lock(locate(e))
+  if(wasLens&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    scrub.releasing=true
+    scrub.pullTarget=0
+    scrub.scrubNS=visible[clamp(finalIdx,0,visible.length-1)].ElapsedNS
+    lock(finalIdx)
+    scheduleScrubTick()
+  }else{
+    cancelScrubLens()
+    lock(finalIdx)
+  }
 }
 wave.onlostpointercapture=()=>{
-  if(drag){drag=false;cancelPreview();readout();previewed=false;refreshRows()}
+  if(drag){
+    drag=false
+    cancelScrubLens()
+    cancelPreview()
+    readout()
+    previewed=false
+    refreshRows()
+  }
 }
 wave.onpointermove=e=>{
   if(!visible.length)return
+  if(drag&&scrub.active){
+    const rect=wave.getBoundingClientRect()
+    const w=Math.max(1,rect.width)
+    const dx=e.clientX-scrub.lastX
+    scrub.lastX=e.clientX
+    scrub.lastY=e.clientY
+    scrub.pullDY=Math.max(0,e.clientY-scrub.grabY)
+    const effectiveDY=Math.max(0,scrub.pullDY-PULL_DEADZONE)
+    scrub.pullTarget=clamp(effectiveDY/PULL_RANGE,0,1)
+    if(scrub.pullTarget>0.02){
+      clearTimeout(scrub.cueTimer)
+      wave.classList.remove('show-scrub-cue')
+    }
+    const baseDur=Math.max(1e9,scrub.baseEndNS-scrub.baseStartNS)
+    if(scrub.pull<0.002&&scrub.pullTarget===0){
+      const ratio=clamp((e.clientX-rect.left)/w,0,1)
+      scrub.screenRatio=ratio
+      scrub.scrubNS=scrub.baseStartNS+ratio*baseDur
+      scrub.viewStartNS=scrub.baseStartNS
+      scrub.viewDurNS=baseDur
+    }else{
+      const activeDur=Math.max(1e6,scrub.viewDurNS||baseDur)
+      scrub.scrubNS=clamp(scrub.scrubNS+(dx/w)*activeDur,scrub.baseStartNS,scrub.baseEndNS)
+      // Keep the playhead locked 1:1 to horizontal movement inside the stretched lens, softly panning near edges.
+      let ratio=(scrub.scrubNS-scrub.viewStartNS)/activeDur
+      const maxStart=Math.max(scrub.baseStartNS,scrub.baseEndNS-activeDur)
+      if(ratio<0.08&&scrub.viewStartNS>scrub.baseStartNS){
+        scrub.viewStartNS=clamp(scrub.scrubNS-0.08*activeDur,scrub.baseStartNS,maxStart)
+        ratio=(scrub.scrubNS-scrub.viewStartNS)/activeDur
+      }else if(ratio>0.92&&scrub.viewStartNS<maxStart){
+        scrub.viewStartNS=clamp(scrub.scrubNS-0.92*activeDur,scrub.baseStartNS,maxStart)
+        ratio=(scrub.scrubNS-scrub.viewStartNS)/activeDur
+      }
+      scrub.screenRatio=clamp(ratio,0,1)
+    }
+    const info=sampleAtNS(scrub.scrubNS)
+    const nextHover=info?info.nearestIndex:locate(e)
+    const changedFrame=hover!==nextHover
+    hover=nextHover
+    if(changedFrame){
+      clearTimeout(previewTimer)
+      previewTimer=setTimeout(()=>{
+        if(hover!==null&&scrub.active){previewed=true;showRows(visible[hover])}
+      },140)
+    }
+    if(scrub.pullTarget>0||scrub.pull>0.002){
+      scheduleScrubTick()
+    }
+    if(!scrub.raf&&!pendingMove)pendingMove=requestAnimationFrame(()=>{
+      pendingMove=0
+      if(isOpticalLensActive())renderOpticalWaveform(lastSeries)
+      readout()
+    })
+    return
+  }
   const at=locate(e)
   if(hover===at)return
   hover=at
@@ -1150,9 +1969,10 @@ wave.onkeydown=e=>{
 $('#play').onclick=()=>paused?resume():lock(chosen)
 $('#back').onclick=()=>lock(chosen-1)
 $('#forward').onclick=()=>lock(paused&&lockedExpired?0:chosen+1)
-faceButtons.forEach(b=>b.onclick=()=>{setFace(b.dataset.face);readout()})
+if(resumeLive)resumeLive.onclick=()=>resume()
 document.querySelectorAll('[data-rank]').forEach(b=>b.onclick=()=>{rank=b.dataset.rank;resetSort();if(rank==='quality')resetFilter();render()})
 document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
+  cancelScrubLens()
   span=+b.dataset.range
   zoom=null
   render()
@@ -1173,7 +1993,7 @@ document.onkeydown=e=>{
   else resume()
 }
 window.addEventListener('resize',readout)
-window.addEventListener('scroll',()=>{if(visible.length && !$('#bubble').hidden)$('#bubble').style.top=Math.max(6,wave.getBoundingClientRect().top-32)+'px'})
+window.addEventListener('scroll',()=>{if(visible.length && !$('#bubble').hidden)$('#bubble').style.top=(wave.getBoundingClientRect().top+8)+'px'})
 let busy=false
 const bootTime=performance.now()
 let finishing=false

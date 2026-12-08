@@ -48,6 +48,13 @@ if(window.chrome?.webview && new URLSearchParams(location.search).has('desktop')
     }
     let timer
     window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(sync,120)})
+    document.addEventListener('dblclick',e=>{
+      if(e.button!==0)return
+      const target=e.target instanceof Element?e.target:e.target?.parentElement
+      if(!target||target.closest('button,a,input,select,textarea,label,[role=button],dialog'))return
+      if(getComputedStyle(target).getPropertyValue('--wails-draggable').trim()!=='drag')return
+      win.ToggleMaximise().then(sync)
+    })
     sync()
   })
 }

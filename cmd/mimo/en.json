@@ -243,5 +243,18 @@
   "毫秒": "Milliseconds",
   "缺口": "Gap",
   "局部": "Zoom",
-  "重置": "Reset"
+  "重置": "Reset",
+  "均值": "Avg",
+  "峰值": "Peak",
+  "实时": "Live",
+  "回看": "Replay",
+  "已断开": "Offline",
+  "峰值定位": "Peaks",
+  "实时快照 · 拖拽曲线或点击峰值回看对应时刻": "Live · Drag curve or click a peak to inspect",
+  "最高占用": "Top",
+  "下拉进入毫秒微调": "Pull down for ms precision",
+  "秒级": "Seconds",
+  "精调": "Fine",
+  "毫秒精调": "Millisecond",
+  "极细微调": "Ultra-fine"
 }
