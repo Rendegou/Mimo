@@ -13,7 +13,7 @@ import (
 )
 
 func TestDeckReadingsAndGaps(t *testing.T) {
-	if cards := makeCards(nil); len(cards) != 6 || cards[0].primary != "—" {
+	if cards := makeCards(nil); len(cards) != 7 || cards[0].primary != "—" {
 		t.Fatal("missing startup placeholders")
 	}
 	read, write, zero := 2048.0, 1024.0, 0.0
@@ -91,6 +91,25 @@ func TestTrayRateUnits(t *testing.T) {
 	}
 }
 
+func TestTrayPowerAndTemperatureCard(t *testing.T) {
+	old := dashboardUnits.current
+	defer func() { dashboardUnits.current = old }()
+	dashboardUnits.current = rateUnits{Temp: "°F", Power: "mW"}
+	cpuPower, zoneTemp, gpuPower, gpuTemp := 18.0, 40.0, 5.0, 50.0
+	readings := &monitor.ResourceSample{PackagePowerW: &cpuPower, ThermalZoneC: &zoneTemp, PowerW: &gpuPower, TemperatureC: &gpuTemp}
+	frames := []backend.ResourceFrame{{Resources: readings}, {}, {Resources: readings}}
+	card := cardsForGPU(frames, "")[6]
+	if card.primary != "18000 mW" || card.summary != card.primary ||
+		card.details[0][1] != "104.0 °F" || card.details[1][1] != "122.0 °F" || card.details[2][1] != "5000 mW" ||
+		len(card.values) != 3 || card.values[0] != 18 || card.values[1] != -1 || card.values[2] != 18 {
+		t.Fatal(card)
+	}
+	unavailable := cardsForGPU(frames[:2], "")[6]
+	if unavailable.primary != "—" || unavailable.details[0][1] != "—" {
+		t.Fatal(unavailable)
+	}
+}
+
 func TestTrayAntiAliasedAlphaSurface(t *testing.T) {
 	rx, tx := 42000.0, 5000.0
 	rd := 130000.0
@@ -115,7 +134,7 @@ func TestTrayAntiAliasedAlphaSurface(t *testing.T) {
 	p := &trayPanel{
 		shown:    true,
 		scale:    1.5,
-		position: 5, // Network card in center, Disk above, Overview below
+		position: 5, // Network card in center, Disk above, sensors below
 		cards:    makeCards(frames),
 		hot:      -1,
 	}

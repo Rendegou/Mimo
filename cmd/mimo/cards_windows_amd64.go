@@ -33,17 +33,19 @@ func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 		{title: "GPU", color: 0xb0a6ff},
 		{title: tr("磁盘"), color: 0xea94ba},
 		{title: tr("网络"), color: 0x69d2ba},
+		{title: tr("功耗与温度"), secondary: tr("CPU 功耗"), color: 0xf2ca76},
 	}
 	for i := range cards {
 		cards[i].summary = "—"
 		cards[i].primary = "—"
 	}
+	cards[6].details = [3][2]string{{tr("热区温度"), "—"}, {tr("GPU 温度"), "—"}, {tr("GPU 功耗"), "—"}}
 	if len(frames) == 0 {
 		return cards
 	}
 	var peaks [4]*float64
 	for _, s := range frames {
-		data := [6]float64{-1, -1, -1, -1, -1, -1}
+		data := [7]float64{-1, -1, -1, -1, -1, -1, -1}
 		if s.Host.Valid {
 			data[0] = s.Host.Value
 			data[1] = s.Host.Value
@@ -72,6 +74,9 @@ func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 			}
 			if r.ReceiveBPS != nil && r.SendBPS != nil {
 				data[5] = *r.ReceiveBPS + *r.SendBPS
+			}
+			if r.PackagePowerW != nil {
+				data[6] = *r.PackagePowerW
 			}
 		}
 		for i, v := range data {
@@ -142,6 +147,8 @@ func cardsForGPU(frames []backend.ResourceFrame, gpuID string) []statusCard {
 		cards[5].primary = network.formatRate(r.ReceiveBPS)
 		cards[5].secondary = tr("下载")
 		cards[5].details = [3][2]string{{tr("上传"), network.formatRate(r.SendBPS)}, {tr("下载峰值"), network.formatRate(peaks[2])}, {tr("上传峰值"), network.formatRate(peaks[3])}}
+		cards[6].primary = powerUnit.formatPower(r.PackagePowerW)
+		cards[6].details = [3][2]string{{tr("热区温度"), tempUnit.formatTemp(r.ThermalZoneC)}, {tr("GPU 温度"), tempUnit.formatTemp(temp)}, {tr("GPU 功耗"), powerUnit.formatPower(power)}}
 	}
 	for i := 1; i < len(cards); i++ {
 		cards[i].summary = cards[i].primary

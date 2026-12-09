@@ -73,6 +73,7 @@
   "网络上传": "Upload",
   "GPU 温度": "GPU temp",
   "GPU 功耗": "GPU power",
+  "功耗与温度": "Power & temperatures",
   "CPU 功耗": "CPU power",
   "热区温度": "Thermal zone",
   "区间平均": "Average",

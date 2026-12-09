@@ -21,7 +21,9 @@ func TestIndependentUnits(t *testing.T) {
 		status                             int
 	}{
 		{"MiB/s", "Mbps", "", "", "", 204},
-		{"GB/s", "Kbps", "GB", "°F", "mW", 204},
+		{"GB/s", "Kbps", "GB", "C", "mW", 204},
+		{"GB/s", "Kbps", "GiB", "K", "W", 204},
+		{"GB/s", "Kbps", "GB", "F", "mW", 204},
 		{"Mbps", "auto", "", "", "", 400},
 		{"MB/s", "bogus", "", "", "", 400},
 		{"MB/s", "auto", "TB", "", "", 400},

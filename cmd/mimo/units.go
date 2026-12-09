@@ -119,8 +119,12 @@ func (s *unitStore) register(mux *http.ServeMux, languagePath string) {
 		if next.Memory == "" {
 			next.Memory = cur.Memory
 		}
-		if next.Temp == "" {
+		switch next.Temp {
+		case "":
 			next.Temp = cur.Temp
+		case "C", "F":
+			// Temperature labels remain unchanged in the UI and saved preferences.
+			next.Temp = "°" + next.Temp
 		}
 		if next.Power == "" {
 			next.Power = cur.Power

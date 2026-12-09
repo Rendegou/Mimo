@@ -169,14 +169,17 @@ async function setUnit(key,label){
   try{
     const headers={'X-Mimo-Disk':next.Disk,'X-Mimo-Network':next.Network}
     if(next.Memory)headers['X-Mimo-Memory']=next.Memory
-    if(next.Temp)headers['X-Mimo-Temp']=next.Temp
+    // Keep the wire value ASCII; header encoding can corrupt the degree symbol.
+    if(next.Temp)headers['X-Mimo-Temp']=next.Temp.replace(/^°/,'')
     if(next.Power)headers['X-Mimo-Power']=next.Power
     const response=await fetch('/api/units',{method:'POST',headers})
     if(!response.ok)throw Error()
     rateSettings.current=next
-    render()
-  }catch{settingsMessage('单位设置保存失败，请重试')}
-  finally{refreshUnits()}
+  }catch{
+    settingsMessage('单位设置保存失败，请重试')
+    return
+  }finally{refreshUnits()}
+  render(true)
 }
 function openUnitMenu(trigger){
   if(!window.rateSettings||!unitMenu)return
